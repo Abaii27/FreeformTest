@@ -184,15 +184,15 @@ class VirtualWindow(private val context: Context) {
     }
 
     fun close() {
-        val view = root ?: return
-        root = null
-        if (displayId >= 0) runCatching { service?.releaseDisplay(displayId) }
-        displayId = -1
+        val svc = service
+        val view = root; root = null
+        if (displayId >= 0) {
+            val id = displayId
+            displayId = -1
+            Thread { runCatching { svc?.releaseDisplay(id) } }.start()
+        }
+        if (view != null) runCatching { wm.removeView(view) }
+        // Ubah true menjadi false supaya service tidak dimatikan paksa saat ganti aplikasi
+        runCatching { Shizuku.unbindUserService(args, connection, false) }
         service = null
-        component = null
-        runCatching { Shizuku.unbindUserService(args, connection, true) }
-        runCatching { wm.removeView(view) }
-        surface?.release()
-        surface = null
     }
-}
