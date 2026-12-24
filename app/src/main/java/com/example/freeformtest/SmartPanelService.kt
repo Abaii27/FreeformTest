@@ -223,17 +223,32 @@ light -> 0xFAFFFFFFL to 0xF0E9ECF8L
         if (!virtualWindow.open(intent.component!!)) startActivity(intent)
     }
 
-    private fun screenshot() {
+private fun screenshot() {
         hidePanel()
-        if (!Shell.ready()) { toast("Tangkap layar perlu Shizuku aktif"); return }
+        if (!Shell.ready()) {
+            toast("Tangkap layar perlu Shizuku aktif")
+            return
+        }
         main.postDelayed({
             Thread {
                 val dir = "/sdcard/Pictures/Screenshots"
+                val fullPath = "$dir/SmartPanel_${System.currentTimeMillis()}.png"
                 Shell.run("mkdir", "-p", dir)
-                val ok = Shell.run("screencap", "-p", "$dir/SmartPanel_${System.currentTimeMillis()}.png")
-                main.post { if (ok) flash(); toast(if (ok) "Tersimpan di Screenshots" else "Gagal menangkap layar") }
+                val ok = Shell.run("screencap", "-p", fullPath)
+                if (ok) {
+                    android.media.MediaScannerConnection.scanFile(
+                        this,
+                        arrayOf(fullPath),
+                        arrayOf("image/png"),
+                        null
+                    )
+                }
+                main.post {
+                    if (ok) flash()
+                    toast(if (ok) "Tersimpan di Screenshots" else "Gagal menangkap layar")
+                }
             }.start()
-        }, 500)
+        }, 120)
     }
 
     private fun flash() {
