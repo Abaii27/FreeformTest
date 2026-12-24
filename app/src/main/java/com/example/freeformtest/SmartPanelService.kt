@@ -22,6 +22,8 @@ class SmartPanelService : Service() {
     private var root: FrameLayout? = null
     private val spring = PathInterpolator(0.34f, 1.5f, 0.5f, 1f)
     private val virtualWindow by lazy { VirtualWindow(this) }
+private var isRecording = false
+    private var recordPath = ""
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -132,7 +134,8 @@ light -> 0xFAFFFFFFL to 0xF0E9ECF8L
             style(floating, on)
             toast("Floating window " + if (on) "aktif" else "mati")
         }
-        val shot = r.findViewById<LinearLayout>(R.id.btnShot)
+val record = r.findViewById<LinearLayout>(R.id.btnRecord)
+        style(record, isRecording); record.setOnClickListener { toggleScreenRecord() }val shot = r.findViewById<LinearLayout>(R.id.btnShot)
         style(shot, false); shot.setOnClickListener { screenshot() }
         val close = r.findViewById<LinearLayout>(R.id.btnClose)
         style(close, false); close.setOnClickListener { hidePanel() }
@@ -250,7 +253,40 @@ private fun screenshot() {
             }.start()
         }, 120)
     }
-
+private fun toggleScreenRecord() {
+        hidePanel()
+        if (!Shell.ready()) {
+            toast("Rekam layar perlu Shizuku aktif")
+            return
+        }
+        if (!isRecording) {
+            isRecording = true
+            val dir = "/sdcard/Movies/ScreenRecords"
+            recordPath = "$dir/SmartPanel_${System.currentTimeMillis()}.mp4"
+            toast("Perekaman dimulai... Tekan lagi untuk stop")
+            Thread {
+                Shell.run("mkdir", "-p", dir)
+                Shell.run("screenrecord", "--time-limit", "180", recordPath)
+            }.start()
+        } else {
+            isRecording = false
+            Thread {
+                Shell.run("pkill", "-2", "screenrecord")
+                Thread.sleep(600)
+                if (recordPath.isNotEmpty()) {
+                    android.media.MediaScannerConnection.scanFile(
+                        this,
+                        arrayOf(recordPath),
+                        arrayOf("video/mp4"),
+                        null
+                    )
+                }
+                main.post {
+                    toast("Rekaman tersimpan di Movies/ScreenRecords")
+                }
+            }.start()
+        }
+    }
     private fun flash() {
         val v = View(this).apply { setBackgroundColor(-1) }
         wm.addView(v, params(-1, -1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).apply { alpha = 0.7f })
