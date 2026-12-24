@@ -195,4 +195,4 @@ class VirtualWindow(private val context: Context) {
         // Ubah true menjadi false supaya service tidak dimatikan paksa saat ganti aplikasi
         runCatching { Shizuku.unbindUserService(args, connection, false) }
         service = null
-    }
+    }}
