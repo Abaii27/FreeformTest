@@ -1,0 +1,198 @@
+package com.example.freeformtest
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.graphics.PixelFormat
+import android.graphics.SurfaceTexture
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.view.*
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import rikka.shizuku.Shizuku
+
+/** Satu jendela mengambang berisi satu aplikasi. Panggil dari main thread. */
+class VirtualWindow(private val context: Context) {
+    private val wm = context.getSystemService(WindowManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private var root: View? = null
+    private var service: IVirtualDisplayService? = null
+    private var surface: Surface? = null
+    private var displayId = -1
+    private var width = 0
+    private var height = 0
+    private var dpi = 0
+    private var component: ComponentName? = null
+
+    private val args = Shizuku.UserServiceArgs(
+        ComponentName(context.packageName, VirtualDisplayService::class.java.name)
+    ).daemon(false).processNameSuffix("vd").version(1)
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            if (binder == null || !binder.pingBinder()) return fail("Service Shizuku tidak merespons")
+            service = IVirtualDisplayService.Stub.asInterface(binder)
+            startDisplay()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            service = null
+            close()
+        }
+    }
+
+    fun open(target: ComponentName): Boolean {
+        close()
+        val ready = runCatching {
+            Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+        if (!ready) return false
+        component = target
+        show(target)
+        return runCatching { Shizuku.bindUserService(args, connection) }
+            .onFailure { close() }.isSuccess
+    }
+
+    private fun dp(v: Int) = (v * context.resources.displayMetrics.density).toInt()
+
+    private fun show(target: ComponentName) {
+        val metrics = context.resources.displayMetrics
+        width = (metrics.widthPixels * 0.66f).toInt()
+        height = minOf(width * 16 / 9, (metrics.heightPixels * 0.62f).toInt())
+        // dpi diskalakan supaya tata letak aplikasi tetap seperti di layar HP
+        dpi = metrics.densityDpi * width / metrics.widthPixels
+
+        val view = LayoutInflater.from(context).inflate(R.layout.virtual_window, FrameLayout(context), false)
+        view.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xF0353A5C.toInt(), 0xE6141628.toInt(), 0xF0262A45.toInt())
+        ).apply {
+            cornerRadius = dp(22).toFloat()
+            setStroke(dp(1), 0x66FFFFFF)
+        }
+        view.clipToOutline = true
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (metrics.widthPixels - width) / 2
+            y = dp(80)
+        }
+
+        val pm = context.packageManager
+        runCatching {
+            val info = pm.getApplicationInfo(target.packageName, 0)
+            view.findViewById<ImageView>(R.id.appIcon).setImageDrawable(pm.getApplicationIcon(info))
+            view.findViewById<TextView>(R.id.appTitle).text = pm.getApplicationLabel(info)
+        }
+
+        var startX = 0; var startY = 0; var touchX = 0f; var touchY = 0f
+        view.findViewById<View>(R.id.titleBar).setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = params.x; startY = params.y; touchX = e.rawX; touchY = e.rawY
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = startX + (e.rawX - touchX).toInt()
+                    params.y = (startY + (e.rawY - touchY).toInt()).coerceAtLeast(0)
+                    wm.updateViewLayout(view, params)
+                }
+            }
+            true
+        }
+
+        val body = view.findViewById<View>(R.id.body)
+        view.findViewById<View>(R.id.btnMin).setOnClickListener {
+            body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        view.findViewById<View>(R.id.btnClose).setOnClickListener { close() }
+        view.findViewById<View>(R.id.btnBack).setOnClickListener {
+            if (displayId >= 0) runCatching { service?.sendBack(displayId) }
+        }
+
+        val texture = view.findViewById<TextureView>(R.id.texture)
+        texture.layoutParams = texture.layoutParams.also { it.width = width; it.height = height }
+        texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                st.setDefaultBufferSize(width, height)
+                surface = Surface(st)
+                startDisplay()
+            }
+            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                st.setDefaultBufferSize(width, height)
+            }
+            override fun onSurfaceTextureDestroyed(st: SurfaceTexture) = true
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+        }
+        texture.setOnTouchListener { v, e -> forward(e, v); true }
+
+        wm.addView(view, params)
+        root = view
+    }
+
+    /** Dipanggil dua kali (service siap dan surface siap); jalan saat keduanya ada. */
+    private fun startDisplay() {
+        val svc = service ?: return
+        val out = surface ?: return
+        val target = component ?: return
+        if (displayId >= 0) return
+        displayId = runCatching { svc.createDisplay(out, width, height, dpi) }.getOrDefault(-1)
+        if (displayId < 0) return fail("Gagal membuat Virtual Display")
+        val id = displayId
+        Thread {
+            val ok = runCatching { svc.startApp(target.flattenToString(), id) }.getOrDefault(false)
+            if (!ok) main.post { if (displayId == id) fail("Aplikasi tidak bisa dibuka di jendela") }
+        }.start()
+    }
+
+    /** Ubah koordinat view menjadi koordinat Virtual Display, termasuk multi-touch. */
+    private fun forward(e: MotionEvent, view: View) {
+        val svc = service ?: return
+        if (displayId < 0 || view.width == 0) return
+        val props = Array(e.pointerCount) { i ->
+            MotionEvent.PointerProperties().also { e.getPointerProperties(i, it) }
+        }
+        val coords = Array(e.pointerCount) { i ->
+            MotionEvent.PointerCoords().also {
+                e.getPointerCoords(i, it)
+                it.x *= width.toFloat() / view.width
+                it.y *= height.toFloat() / view.height
+            }
+        }
+        val copy = MotionEvent.obtain(
+            e.downTime, e.eventTime, e.action, e.pointerCount, props, coords,
+            e.metaState, e.buttonState, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0
+        )
+        runCatching { svc.injectTouch(copy, displayId) }
+        copy.recycle()
+    }
+
+    private fun fail(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        close()
+    }
+
+    fun close() {
+        val view = root ?: return
+        root = null
+        if (displayId >= 0) runCatching { service?.releaseDisplay(displayId) }
+        displayId = -1
+        service = null
+        component = null
+        runCatching { Shizuku.unbindUserService(args, connection, true) }
+        runCatching { wm.removeView(view) }
+        surface?.release()
+        surface = null
+    }
+}
