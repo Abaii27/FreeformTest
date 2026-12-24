@@ -101,3 +101,165 @@ class SmartPanelService : Service() {
         val (g1, g2) = when {
             blur && light -> 0xCCFFFFFFL to 0x73FFFFFFL
             blur -> 0x52FFFFFFL to 0x14FFFFFFL
+light -> 0xFAFFFFFFL to 0xF0E9ECF8L
+            else -> 0xF2514A7CL to 0xEE1F1A45L
+        }
+        val p = r.findViewById<SwipeLayout>(R.id.panel)
+        p.background = box(28, rim, *intArrayOf(g1.toInt(), g2.toInt(), g2.toInt(), g1.toInt()))
+        p.elevation = dp(12).toFloat()
+        p.onClose = { hidePanel() }
+        p.isClickable = true
+        (p.layoutParams as FrameLayout.LayoutParams).topMargin =
+            if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.2f).toInt() else dp(8)
+        r.findViewById<TextView>(R.id.title).setTextColor(fg)
+        r.findViewById<TextView>(R.id.subtitle).setTextColor(fg)
+        r.findViewById<View>(R.id.line).setBackgroundColor(rim and 0x80FFFFFF.toInt())
+        fillGrid(r.findViewById(R.id.grid), fg)
+
+        val floating = r.findViewById<LinearLayout>(R.id.btnFloat)
+        fun style(v: LinearLayout, on: Boolean) {
+            val c = if (on) -1 else fg
+            v.background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF),
+                box(18, rim, if (on) 0xD95B7CFF.toInt() else chip), null)
+            (v.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(c)
+            (v.getChildAt(1) as TextView).setTextColor(c)
+            press(v)
+        }
+        style(floating, prefs().getBoolean("float", true))
+        floating.setOnClickListener {
+            val on = !prefs().getBoolean("float", true)
+            prefs().edit().putBoolean("float", on).apply()
+            style(floating, on)
+            toast("Floating window " + if (on) "aktif" else "mati")
+        }
+        val shot = r.findViewById<LinearLayout>(R.id.btnShot)
+        style(shot, false); shot.setOnClickListener { screenshot() }
+        val close = r.findViewById<LinearLayout>(R.id.btnClose)
+        style(close, false); close.setOnClickListener { hidePanel() }
+        r.setOnClickListener { hidePanel() }
+
+        val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
+        if (blur) lp.blurBehindRadius = 52
+        p.translationX = dp(250).toFloat()
+        wm.addView(r, lp)
+        root = r
+        handle?.alpha = 0f
+    }
+
+    private fun settle() {
+        panel()?.animate()?.translationX(0f)?.scaleX(1f)?.scaleY(1f)?.setInterpolator(spring)?.setDuration(550)?.start()
+    }
+
+    private fun hidePanel() {
+        val r = root ?: return
+        root = null
+        handle?.alpha = 1f
+        r.findViewById<View>(R.id.panel).animate().translationX(dp(260).toFloat()).scaleX(0.9f).scaleY(1.04f)
+            .setInterpolator(spring).setDuration(380).withEndAction { runCatching { wm.removeView(r) } }.start()
+    }
+
+    private fun box(radius: Int, stroke: Int, vararg colors: Int) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        if (colors.size == 1) setColor(colors[0]) else {
+            orientation = GradientDrawable.Orientation.TL_BR
+            setColors(colors, floatArrayOf(0f, 0.55f, 0.8f, 1f))
+        }
+        if (stroke != 0) setStroke(dp(1), stroke)
+    }
+
+    private fun press(v: View) = v.setOnTouchListener { view, e ->
+        val s = if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE) 0.86f else 1f
+        view.animate().scaleX(s).scaleY(s).setDuration(130).start()
+        false
+    }
+
+    private fun fillGrid(grid: GridLayout, fg: Int) {
+        for (i in 0..SLOTS.size) {
+            val item = LayoutInflater.from(this).inflate(R.layout.item_app, grid, false)
+            val icon = item.findViewById<ImageView>(R.id.icon)
+            val label = item.findViewById<TextView>(R.id.label)
+            val slot = SLOTS.getOrNull(i)
+            val pkg = if (slot != null) slotPackage(i) else null
+            val custom = if (slot != null && prefs().contains("pkg_$i"))
+                runCatching { packageManager.getApplicationInfo(pkg!!, 0) }.getOrNull() else null
+            label.setTextColor(fg)
+            if (custom != null) {
+                label.text = packageManager.getApplicationLabel(custom)
+                icon.setImageDrawable(packageManager.getApplicationIcon(custom))
+                icon.setPadding(dp(6), dp(6), dp(6), dp(6))
+            } else {
+                label.text = slot?.name ?: "Tambah"
+                icon.setImageResource(slot?.icon ?: R.drawable.ic_add)
+            }
+            icon.background = box(18, 0, (slot?.color ?: 0xFF8A63FF).toInt())
+            icon.foreground = RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), null, box(18, 0, -1))
+            icon.clipToOutline = true
+            press(icon)
+            icon.setOnClickListener {
+                if (slot == null) {
+                    hidePanel()
+                    startActivity(Intent(this, PickerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } else main.postDelayed({ hidePanel(); launchApp(pkg) }, 180)
+            }
+            grid.addView(item)
+        }
+    }
+
+    private fun launchApp(pkg: String?) {
+        val intent = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
+        if (intent == null) { toast("Aplikasi belum dipilih. Ketuk Tambah."); return }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        if (!prefs().getBoolean("float", true)) {
+            startActivity(intent)
+            return
+        }
+        if (!Shell.ready()) {
+            toast("Shizuku belum aktif/diizinkan!")
+            startActivity(intent)
+            return
+        }
+
+        if (!virtualWindow.open(intent.component!!)) startActivity(intent)
+    }
+
+    private fun screenshot() {
+        hidePanel()
+        if (!Shell.ready()) { toast("Tangkap layar perlu Shizuku aktif"); return }
+        main.postDelayed({
+            Thread {
+                val dir = "/sdcard/Pictures/Screenshots"
+                Shell.run("mkdir", "-p", dir)
+                val ok = Shell.run("screencap", "-p", "$dir/SmartPanel_${System.currentTimeMillis()}.png")
+                main.post { if (ok) flash(); toast(if (ok) "Tersimpan di Screenshots" else "Gagal menangkap layar") }
+            }.start()
+        }, 500)
+    }
+
+    private fun flash() {
+        val v = View(this).apply { setBackgroundColor(-1) }
+        wm.addView(v, params(-1, -1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).apply { alpha = 0.7f })
+        ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 350
+            addUpdateListener { v.alpha = it.animatedValue as Float
+                if (it.animatedFraction >= 1f && v.isAttachedToWindow) wm.removeView(v) }
+            start()
+        }
+    }
+
+    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        hidePanel()
+        handle?.let { wm.removeView(it); handle = null; addHandle() }
+    }
+
+    override fun onDestroy() {
+        virtualWindow.close()
+        main.removeCallbacksAndMessages(null)
+        root?.let { runCatching { wm.removeView(it) } }
+        handle?.let { runCatching { wm.removeView(it) } }
+        super.onDestroy()
+    }
+}
