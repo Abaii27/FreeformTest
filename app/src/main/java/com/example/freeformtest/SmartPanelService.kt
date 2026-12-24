@@ -134,9 +134,10 @@ light -> 0xFAFFFFFFL to 0xF0E9ECF8L
             style(floating, on)
             toast("Floating window " + if (on) "aktif" else "mati")
         }
-val record = r.findViewById<LinearLayout>(R.id.btnRecord)
-        style(record, isRecording); record.setOnClickListener { toggleScreenRecord() }val shot = r.findViewById<LinearLayout>(R.id.btnShot)
+val shot = r.findViewById<LinearLayout>(R.id.btnShot)
         style(shot, false); shot.setOnClickListener { screenshot() }
+        val record = r.findViewById<LinearLayout>(R.id.btnRecord)
+        style(record, isRecording); record.setOnClickListener { toggleScreenRecord() }
         val close = r.findViewById<LinearLayout>(R.id.btnClose)
         style(close, false); close.setOnClickListener { hidePanel() }
         r.setOnClickListener { hidePanel() }
