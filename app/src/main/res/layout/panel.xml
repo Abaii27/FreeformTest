@@ -15,7 +15,11 @@
       <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_shot"/>
       <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Tangkap" android:textSize="11sp"/>
     </LinearLayout>
-    <LinearLayout android:id="@+id/btnClose" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center">
+<LinearLayout android:id="@+id/btnRecord" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center">
+    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_shot"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Rekam" android:textSize="11sp"/>
+</LinearLayout>
+<LinearLayout android:id="@+id/btnClose" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center">
       <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_close"/>
       <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Tutup" android:textSize="11sp"/>
     </LinearLayout>
