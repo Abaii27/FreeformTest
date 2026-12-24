@@ -1,0 +1,24 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:clipChildren="false">
+  <com.example.freeformtest.SwipeLayout android:id="@+id/panel" android:layout_width="240dp" android:layout_height="wrap_content" android:layout_gravity="end|top" android:layout_marginEnd="10dp" android:orientation="vertical" android:padding="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="14dp" android:gravity="center_vertical">
+      <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Smart Panel" android:textSize="15sp" android:textStyle="bold"/>
+      <TextView android:id="@+id/subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FreeformTest" android:textSize="12sp" android:alpha="0.75"/>
+    </LinearLayout>
+    <GridLayout android:id="@+id/grid" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:columnCount="3"/>
+    <View android:id="@+id/line" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginBottom="14dp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:id="@+id/btnFloat" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginStart="0dp" android:orientation="vertical" android:gravity="center">
+      <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_float"/>
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Floating" android:textSize="11sp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/btnShot" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center">
+      <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_shot"/>
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Tangkap" android:textSize="11sp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/btnClose" android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center">
+      <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_close"/>
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Tutup" android:textSize="11sp"/>
+    </LinearLayout>
+    </LinearLayout>
+  </com.example.freeformtest.SwipeLayout>
+</FrameLayout>

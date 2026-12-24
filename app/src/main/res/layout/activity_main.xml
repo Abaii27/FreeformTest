@@ -1,0 +1,11 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Smart Panel" android:textSize="26sp" android:textStyle="bold" android:layout_marginBottom="16dp"/>
+    <Button android:id="@+id/btnToggle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Smart Panel"/>
+    <Button android:id="@+id/btnTheme" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kaca: Gelap"/>
+    <Button android:id="@+id/btnOverlay" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Atur Izin Overlay"/>
+    <Button android:id="@+id/btnBattery" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Abaikan Optimasi Baterai"/>
+    <Button android:id="@+id/btnShizuku" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Izinkan Shizuku"/>
+    <Button android:id="@+id/btnFreeform" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Dukungan Freeform"/>
+  </LinearLayout>
+</ScrollView>
