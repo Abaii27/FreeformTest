@@ -101,28 +101,3 @@ class SmartPanelService : Service() {
         val (g1, g2) = when {
             blur && light -> 0xCCFFFFFFL to 0x73FFFFFFL
             blur -> 0x52FFFFFFL to 0x14FFFFFFL
-            light -> 0xFAFFFFFFL to 0xF0E9ECF8L
-            else -> 0xF2514A7CL to 0xEE1F1A45L
-        }
-        val p = r.findViewById<SwipeLayout>(R.id.panel)
-        p.background = box(28, rim, *intArrayOf(g1.toInt(), g2.toInt(), g2.toInt(), g1.toInt()))
-        p.elevation = dp(12).toFloat()
-        p.onClose = { hidePanel() }
-        p.isClickable = true
-        (p.layoutParams as FrameLayout.LayoutParams).topMargin =
-            if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.2f).toInt() else dp(8)
-        r.findViewById<TextView>(R.id.title).setTextColor(fg)
-        r.findViewById<TextView>(R.id.subtitle).setTextColor(fg)
-        r.findViewById<View>(R.id.line).setBackgroundColor(rim and 0x80FFFFFF.toInt())
-        fillGrid(r.findViewById(R.id.grid), fg)
-
-        val floating = r.findViewById<LinearLayout>(R.id.btnFloat)
-        fun style(v: LinearLayout, on: Boolean) {
-            val c = if (on) -1 else fg
-            v.background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF),
-                box(18, rim, if (on) 0xD95B7CFF.toInt() else chip), null)
-            (v.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(c)
-            (v.getChildAt(1) as TextView).setTextColor(c)
-            press(v)
-        }
-        style(floating, prefs().getBoolean("float", true
