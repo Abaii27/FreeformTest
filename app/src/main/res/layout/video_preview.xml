@@ -1,0 +1,33 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/glass"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <TextView android:id="@+id/btnCloseVideo" android:layout_width="28dp" android:layout_height="28dp"
+        android:layout_gravity="end" android:layout_marginBottom="4dp" android:background="@drawable/round_button"
+        android:gravity="center" android:text="✕" android:textColor="#FFFFFF" android:textSize="13sp"
+        android:contentDescription="Tutup, video tetap tersimpan" />
+
+    <FrameLayout android:id="@+id/videoFrame" android:layout_width="104dp" android:layout_height="200dp"
+        android:background="#FF000000">
+        <ImageView android:id="@+id/videoThumb" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="fitCenter" android:contentDescription="Putar rekaman" />
+        <TextView android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center"
+            android:background="@drawable/round_button" android:gravity="center" android:text="▶"
+            android:textColor="#FFFFFF" android:textSize="16sp" />
+        <TextView android:id="@+id/videoDuration" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end" android:background="#99000000" android:paddingStart="4dp"
+            android:paddingEnd="4dp" android:textColor="#FFFFFF" android:textSize="10sp" />
+    </FrameLayout>
+
+    <LinearLayout android:id="@+id/videoActions" android:layout_width="104dp" android:layout_height="36dp">
+        <TextView android:id="@+id/btnShareVideo" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center" android:text="Bagikan"
+            android:textColor="#FFFFFF" android:textSize="12sp" />
+        <TextView android:id="@+id/btnDeleteVideo" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center" android:text="Hapus"
+            android:textColor="#FF6B7A" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>
