@@ -14,6 +14,16 @@ object Shell {
         Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
 
+    /** Keluaran biner perintah (untuk screencap). Jalankan di thread latar. */
+    fun bytes(vararg cmd: String): ByteArray? = runCatching {
+        val m = Shizuku::class.java.getDeclaredMethod(
+            "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+        m.isAccessible = true
+        val p = m.invoke(null, arrayOf(*cmd), null, null) as Process
+        val data = p.inputStream.readBytes()
+        if (p.waitFor() == 0 && data.isNotEmpty()) data else null
+    }.getOrNull()
+
     /** Jalankan di thread latar. true = exit code 0. */
     fun run(vararg cmd: String): Boolean = runCatching {
         val m = Shizuku::class.java.getDeclaredMethod(

@@ -5,6 +5,10 @@ import android.app.*
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -26,6 +30,9 @@ class SmartPanelService : Service() {
     private var root: FrameLayout? = null
     private val spring = PathInterpolator(0.34f, 1.5f, 0.5f, 1f)
     private val virtualWindow by lazy { VirtualWindow(this) }
+    private lateinit var picker: AppPicker
+    private val preview by lazy { ScreenshotPreview(this) }
+    private var capturing = false
 private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -34,6 +41,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
+        picker = AppPicker(this) { showPanel(); settle() }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("panel", "Smart Panel", NotificationManager.IMPORTANCE_MIN))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -334,7 +342,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             icon.setOnClickListener {
                 if (pkg == null) {
                     hidePanel()
-                    startActivity(Intent(this, PickerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    picker.show()
                 } else main.postDelayed({ hidePanel(); launchApp(pkg) }, 180)
             }
             grid.addView(item)
@@ -360,32 +368,56 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     }
 
 private fun screenshot() {
-        hidePanel()
         if (!Shell.ready()) {
+            hidePanel()
             toast("Tangkap layar perlu Shizuku aktif")
             return
         }
+        if (capturing) return
+        capturing = true
+        // singkirkan panel tanpa animasi supaya tidak ikut terfoto dan tidak menunggu
+        root?.let { runCatching { wm.removeViewImmediate(it) } }
+        root = null
+        preview.close()
+        handle?.alpha = 0f
         main.postDelayed({
             Thread {
-                val dir = "/sdcard/Pictures/Screenshots"
-                val fullPath = "$dir/SmartPanel_${System.currentTimeMillis()}.png"
-                Shell.run("mkdir", "-p", dir)
-                val ok = Shell.run("screencap", "-p", fullPath)
-                if (ok) {
-                    android.media.MediaScannerConnection.scanFile(
-                        this,
-                        arrayOf(fullPath),
-                        arrayOf("image/png"),
-                        null
-                    )
-                }
+                val bitmap = capture()
                 main.post {
-                    if (ok) flash()
-                    toast(if (ok) "Tersimpan di Screenshots" else "Gagal menangkap layar")
+                    handle?.alpha = 1f
+                    if (bitmap == null) {
+                        capturing = false
+                        toast("Gagal menangkap layar")
+                    } else {
+                        flash()
+                        preview.show(bitmap)
+                        Thread {
+                            val uri = preview.save(bitmap)
+                            main.post { preview.saved(uri); capturing = false }
+                        }.start()
+                    }
                 }
             }.start()
-        }, 120)
+        }, 60)
     }
+
+    /** Data mentah screencap jauh lebih cepat daripada PNG. */
+    private fun capture(): Bitmap? = runCatching {
+        val raw = Shell.bytes("screencap") ?: return@runCatching null
+        val header = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        val width = header.getInt(0)
+        val height = header.getInt(4)
+        val offset = raw.size - width * height * 4
+        if (header.getInt(8) == 1 && offset in 12..16) {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                copyPixelsFromBuffer(ByteBuffer.wrap(raw, offset, width * height * 4))
+            }
+        } else {
+            // format lain: pakai PNG
+            Shell.bytes("screencap", "-p")?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        }
+    }.getOrNull()
+
 private fun toggleScreenRecord() {
         hidePanel()
         if (RecorderService.recording) {
@@ -418,6 +450,8 @@ private fun toggleScreenRecord() {
         virtualWindow.destroy()
         main.removeCallbacksAndMessages(null)
         removeDock()
+        picker.close()
+        preview.close()
         root?.let { runCatching { wm.removeView(it) } }
         handle?.let { runCatching { wm.removeView(it) } }
         super.onDestroy()
