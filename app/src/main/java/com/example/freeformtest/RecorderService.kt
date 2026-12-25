@@ -1,5 +1,6 @@
 package com.example.freeformtest
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,16 +9,16 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.content.res.Configuration
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -36,17 +37,22 @@ import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Perekam layar (video saja): H.264, MP4, target 60 FPS, 14 Mbps. */
+/**
+ * Perekam layar: H.264 + AAC, MP4, target 60 FPS, 14 Mbps.
+ * Kontrol ada di notifikasi supaya tidak ikut terekam.
+ */
 class RecorderService : Service() {
 
     companion object {
         const val ACTION_STOP = "stop"
+        private const val ACTION_PAUSE = "pause"
+        private const val CHANNEL = "record_controls"
         @Volatile var recording = false
     }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var wm: WindowManager
-    private var recorder: MediaRecorder? = null
+    private var encoder: ScreenEncoder? = null
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var file: ParcelFileDescriptor? = null
@@ -82,11 +88,15 @@ class RecorderService : Service() {
             stopRecording()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_PAUSE) {
+            if (recording) togglePause() else stopSelf()
+            return START_NOT_STICKY
+        }
         if (recording) return START_NOT_STICKY
         videoPreview.remove() // jangan sampai kartu lama ikut terekam (tanpa stopSelf)
 
         // Wajib jadi foreground service SEBELUM mengambil MediaProjection
-        startForeground(2, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        goForeground()
 
         @Suppress("DEPRECATION")
         val data = intent?.getParcelableExtra<Intent>("data")
@@ -104,22 +114,74 @@ class RecorderService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(): Notification {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("record", "Perekam Layar", NotificationManager.IMPORTANCE_LOW)
+    private fun goForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Kontrol Perekam", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
         )
-        val stop = PendingIntent.getService(
-            this, 0, Intent(this, RecorderService::class.java).setAction(ACTION_STOP),
+        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        }
+        try {
+            startForeground(2, notification(), types)
+        } catch (e: SecurityException) {
+            startForeground(2, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        }
+    }
+
+    /** false kalau notifikasi aplikasi dimatikan pengguna. */
+    private fun notificationsVisible(): Boolean {
+        val manager = getSystemService(NotificationManager::class.java)
+        return manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun currentMillis() =
+        elapsed + if (paused || !recording) 0L else SystemClock.elapsedRealtime() - resumedAt
+
+    private fun action(label: String, name: String, request: Int): Notification.Action {
+        val intent = PendingIntent.getService(
+            this, request, Intent(this, RecorderService::class.java).setAction(name),
             PendingIntent.FLAG_IMMUTABLE
         )
-        return Notification.Builder(this, "record")
+        return Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_rec), label, intent).build()
+    }
+
+    private fun notification(): Notification {
+        val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_rec)
-            .setContentTitle("Merekam layar")
-            .setContentText("Ketuk untuk berhenti")
-            .setContentIntent(stop)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        if (!recording) return builder.setContentTitle("Menyiapkan rekaman").build()
+
+        val total = currentMillis() / 1000
+        val sound = when (encoder?.audioMode) {
+            ScreenEncoder.Audio.INTERNAL -> "Suara internal"
+            ScreenEncoder.Audio.MIC -> "Suara mikrofon"
+            else -> "Tanpa suara"
+        }
+        if (paused) {
+            builder.setContentTitle("Dijeda " + "%02d:%02d".format(total / 60, total % 60)).setShowWhen(false)
+        } else {
+            // timer berjalan sendiri di notifikasi
+            builder.setContentTitle("Merekam layar")
+                .setWhen(System.currentTimeMillis() - currentMillis())
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+        }
+        return builder.setContentText(sound)
+            .addAction(action(if (paused) "Lanjutkan" else "Jeda", ACTION_PAUSE, 1))
+            .addAction(action("Stop", ACTION_STOP, 2))
             .build()
     }
+
+    private fun updateNotification() =
+        getSystemService(NotificationManager::class.java).notify(2, notification())
 
     private fun start(code: Int, data: Intent) {
         val values = ContentValues().apply {
@@ -133,26 +195,6 @@ class RecorderService : Service() {
         val fd = contentResolver.openFileDescriptor(uri!!, "w") ?: error("tidak bisa membuka file video")
         file = fd
 
-        // Resolusi layar, sisi terpanjang maksimal 1920, kelipatan 8 untuk encoder
-        val bounds = wm.maximumWindowMetrics.bounds
-        val scale = minOf(1f, 1920f / max(bounds.width(), bounds.height()))
-        val width = (bounds.width() * scale).toInt() / 8 * 8
-        val height = (bounds.height() * scale).toInt() / 8 * 8
-
-        val media = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else {
-            @Suppress("DEPRECATION") MediaRecorder()
-        }
-        recorder = media
-        media.setVideoSource(MediaRecorder.VideoSource.SURFACE)
-        media.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        media.setOutputFile(fd.fileDescriptor)
-        media.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-        media.setVideoSize(width, height)
-        media.setVideoFrameRate(60)
-        media.setVideoEncodingBitRate(14_000_000)
-        media.setOnErrorListener { _, _, _ -> main.post { stopRecording() } }
-        media.prepare()
-
         val mp = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
             ?: error("izin rekam ditolak")
         projection = mp
@@ -162,31 +204,62 @@ class RecorderService : Service() {
                 if (projection === mp) stopRecording()
             }
         }, main)
+        // Resolusi layar; kalau encoder menolak, coba yang lebih kecil
+        val bounds = wm.maximumWindowMetrics.bounds
+        var failure: Exception? = null
+        var size = Pair(0, 0)
+        for (limit in intArrayOf(1920, 1280)) {
+            val scale = minOf(1f, limit.toFloat() / max(bounds.width(), bounds.height()))
+            size = Pair(
+                (bounds.width() * scale).toInt() / 8 * 8,
+                (bounds.height() * scale).toInt() / 8 * 8
+            )
+            try {
+                encoder = ScreenEncoder(this, fd.fileDescriptor, size.first, size.second, mp) {
+                    main.post { stopRecording() }
+                }
+                break
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        val media = encoder ?: throw failure ?: IllegalStateException("encoder tidak tersedia")
+        media.start()
         display = mp.createVirtualDisplay(
-            "SmartPanelRecorder", width, height, resources.displayMetrics.densityDpi,
+            "SmartPanelRecorder", size.first, size.second, resources.displayMetrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, media.surface, null, null
         )
-        media.start()
 
         recording = true
         paused = false
         elapsed = 0L
         resumedAt = SystemClock.elapsedRealtime()
-        showCapsule()
+        if (notificationsVisible()) {
+            updateNotification()
+        } else {
+            toast("Notifikasi mati: kontrol tampil di layar dan ikut terekam")
+            showCapsule()
+        }
     }
 
     private fun togglePause() {
-        val media = recorder ?: return
+        val media = encoder ?: return
         val now = SystemClock.elapsedRealtime()
         if (paused) {
             media.resume()
             resumedAt = now
+            // paksa satu frame baru walau layar sedang diam
+            display?.let {
+                it.setSurface(null)
+                it.setSurface(media.surface)
+            }
         } else {
             media.pause()
             elapsed += now - resumedAt
         }
         paused = !paused
         capsule?.findViewById<TextView>(R.id.btnPause)?.text = if (paused) "▶" else "❚❚"
+        if (notificationsVisible()) updateNotification()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -247,7 +320,8 @@ class RecorderService : Service() {
             return
         }
         recording = false
-        var saved = runCatching { recorder?.stop() }.isSuccess
+        display?.setSurface(null)
+        var saved = encoder?.stop() == true
         val video = uri
         saved = runCatching { release(saved) }.isSuccess && saved
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -285,8 +359,8 @@ class RecorderService : Service() {
         capsuleParams = null
         display?.release()
         display = null
-        runCatching { recorder?.release() }
-        recorder = null
+        encoder?.release()
+        encoder = null
         runCatching { projection?.stop() }
         projection = null
         runCatching { file?.close() }
