@@ -1,104 +1,49 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/vwRoot"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="4dp">
+    android:background="@drawable/glass"
+    android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/titleBar"
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="10dp">
+    <LinearLayout android:id="@+id/titleBar" android:layout_width="match_parent" android:layout_height="36dp"
+        android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="4dp">
 
-        <ImageView
-            android:id="@+id/appIcon"
-            android:layout_width="22dp"
-            android:layout_height="22dp" />
+        <ImageView android:id="@+id/appIcon" android:layout_width="20dp" android:layout_height="20dp" />
 
-        <TextView
-            android:id="@+id/appTitle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+        <TextView android:id="@+id/appTitle" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:layout_weight="1" android:ellipsize="end" android:maxLines="1"
+            android:textColor="#FFFFFF" android:textSize="13sp" />
 
-        <TextView
-            android:id="@+id/btnMin"
-            android:layout_width="40dp"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="−"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp" />
-
-        <TextView
-            android:id="@+id/btnClose"
-            android:layout_width="40dp"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="×"
-            android:textColor="#FF8A95"
-            android:textSize="22sp" />
+        <TextView android:id="@+id/btnBlur" android:layout_width="36dp" android:layout_height="match_parent"
+            android:gravity="center" android:text="◐" android:textColor="#FFFFFF" android:textSize="18sp" />
+        <TextView android:id="@+id/btnMin" android:layout_width="36dp" android:layout_height="match_parent"
+            android:gravity="center" android:text="−" android:textColor="#FFFFFF" android:textSize="18sp" />
+        <TextView android:id="@+id/btnClose" android:layout_width="36dp" android:layout_height="match_parent"
+            android:gravity="center" android:text="×" android:textColor="#FFFFFF" android:textSize="18sp" />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/body"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+    <FrameLayout android:id="@+id/body" android:layout_width="wrap_content" android:layout_height="wrap_content">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+        <TextureView android:id="@+id/texture" android:layout_width="240dp" android:layout_height="420dp" />
 
-            <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
-                <TextureView android:id="@+id/texture" android:layout_width="240dp" android:layout_height="420dp" />
-                <TextView android:id="@+id/status" android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:padding="10dp" android:textColor="#FFFFFF" android:textSize="11sp" />
-            </FrameLayout>
+        <TextView android:id="@+id/status" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:padding="10dp" android:textColor="#FFFFFF" android:textSize="11sp" />
 
-            <LinearLayout android:layout_width="34dp" android:layout_height="match_parent"
-                android:gravity="center" android:orientation="vertical">
-                <TextView android:id="@+id/btnBigger" android:layout_width="34dp" android:layout_height="48dp"
-                    android:gravity="center" android:text="＋" android:textColor="#FFFFFF" android:textSize="22sp" />
-                <TextView android:id="@+id/btnSmaller" android:layout_width="34dp" android:layout_height="48dp"
-                    android:gravity="center" android:text="－" android:textColor="#FFFFFF" android:textSize="22sp" />
-            </LinearLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical" android:alpha="0.8" android:orientation="vertical">
+        <TextView android:id="@+id/btnBigger" android:layout_width="32dp" android:layout_height="32dp"
+            android:layout_gravity="center" android:layout_margin="6dp" android:background="@drawable/round_button"
+            android:gravity="center" android:text="＋" android:textColor="#FFFFFF" android:textSize="16sp" />
+        <TextView android:id="@+id/btnSmaller" android:layout_width="32dp" android:layout_height="32dp"
+            android:layout_gravity="center" android:layout_margin="6dp" android:background="@drawable/round_button"
+            android:gravity="center" android:text="－" android:textColor="#FFFFFF" android:textSize="16sp" />
         </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:id="@+id/btnBack"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="←"
-                android:textColor="#FFFFFF"
-                android:textSize="22sp"/>
-
-            <TextView
-                android:id="@+id/btnResize"
-                android:layout_width="40dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="↘"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp"/>
-        </LinearLayout>
-    </LinearLayout>
+        <TextView android:id="@+id/btnBack" android:layout_width="32dp" android:layout_height="32dp"
+            android:layout_gravity="bottom|start" android:layout_margin="6dp" android:alpha="0.8" android:background="@drawable/round_button"
+            android:gravity="center" android:text="←" android:textColor="#FFFFFF" android:textSize="16sp" />
+        <TextView android:id="@+id/btnResize" android:layout_width="32dp" android:layout_height="32dp"
+            android:layout_gravity="bottom|end" android:layout_margin="6dp" android:alpha="0.8" android:background="@drawable/round_button"
+            android:gravity="center" android:text="↘" android:textColor="#FFFFFF" android:textSize="16sp" />
+    </FrameLayout>
 </LinearLayout>
