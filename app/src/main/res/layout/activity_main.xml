@@ -199,6 +199,18 @@
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
         android:background="@drawable/card" android:clipToOutline="true" android:orientation="vertical">
+        <LinearLayout android:id="@+id/rowRestart" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:orientation="vertical" android:gravity="center_vertical"
+            android:paddingStart="18dp" android:paddingEnd="16dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Paksa Munculkan Ulang Handle" android:textColor="@color/ui_accent" android:textSize="15sp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Pakai kalau pegangan hilang" android:textColor="@color/ui_sub" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+        android:background="@drawable/card" android:clipToOutline="true" android:orientation="vertical">
         <LinearLayout android:id="@+id/rowMascot" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
             android:clickable="true" android:focusable="true" android:foreground="?android:attr/selectableItemBackground">
