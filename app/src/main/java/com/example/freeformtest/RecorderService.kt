@@ -45,7 +45,9 @@ class RecorderService : Service() {
 
     companion object {
         const val ACTION_STOP = "stop"
-        private const val ACTION_PAUSE = "pause"
+        const val ACTION_PAUSE = "pause"
+        const val ACTION_CAPSULE = "capsule"
+        @Volatile var isPaused = false
         private const val CHANNEL = "record_controls"
         @Volatile var recording = false
     }
@@ -90,6 +92,12 @@ class RecorderService : Service() {
         }
         if (intent?.action == ACTION_PAUSE) {
             if (recording) togglePause() else stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_CAPSULE) {
+            if (!recording) stopSelf()
+            else if (prefs().getBoolean("capsule", false)) { if (capsule == null) showCapsule() }
+            else hideCapsule()
             return START_NOT_STICKY
         }
         if (recording) return START_NOT_STICKY
@@ -232,14 +240,12 @@ class RecorderService : Service() {
 
         recording = true
         paused = false
+        isPaused = false
         elapsed = 0L
         resumedAt = SystemClock.elapsedRealtime()
-        if (notificationsVisible()) {
-            updateNotification()
-        } else {
-            toast("Notifikasi mati: kontrol tampil di layar dan ikut terekam")
-            showCapsule()
-        }
+        if (notificationsVisible()) updateNotification()
+        else toast("Notifikasi mati: kontrol ada di Smart Panel")
+        if (prefs().getBoolean("capsule", false)) showCapsule()
     }
 
     private fun togglePause() {
@@ -258,8 +264,16 @@ class RecorderService : Service() {
             elapsed += now - resumedAt
         }
         paused = !paused
+        isPaused = paused
         capsule?.findViewById<TextView>(R.id.btnPause)?.text = if (paused) "▶" else "❚❚"
         if (notificationsVisible()) updateNotification()
+    }
+
+    private fun hideCapsule() {
+        main.removeCallbacks(tick)
+        capsule?.let { runCatching { wm.removeView(it) } }
+        capsule = null
+        capsuleParams = null
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -308,6 +322,7 @@ class RecorderService : Service() {
         stop.setOnClickListener { stopRecording() }
         listOf(view, pause, stop).forEach { it.setOnTouchListener(drag) }
 
+        if (paused) view.findViewById<TextView>(R.id.btnPause).text = "▶"
         wm.addView(view, params)
         capsule = view
         capsuleParams = params
@@ -353,6 +368,7 @@ class RecorderService : Service() {
 
     private fun release(saved: Boolean) {
         recording = false
+        isPaused = false
         main.removeCallbacks(tick)
         capsule?.let { runCatching { wm.removeView(it) } }
         capsule = null

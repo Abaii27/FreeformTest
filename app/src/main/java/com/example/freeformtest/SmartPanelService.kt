@@ -53,6 +53,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
+        main.postDelayed(watchdog, 4000)
         picker = AppPicker(this) { showPanel(); settle() }
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -150,6 +151,10 @@ val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
             // posisi tersimpan di luar layar (mis. setelah rotasi) dikembalikan ke dalam
             y = (screenH() * prefs().getFloat("handle_y", 0.35f)).toInt().coerceIn(0, maxHandleY())
             stickToEdge()
+            // tetap tampil di atas game layar penuh tanpa mengambil sentuhan di luar pegangan
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
         // Cegah gestur back merebut sentuhan di area pegangan
         v.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
@@ -505,6 +510,68 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val record = r.findViewById<LinearLayout>(R.id.btnRecord)
         if (RecorderService.recording) (record.getChildAt(1) as TextView).text = "Stop rekam"
         record.setOnClickListener { toggleScreenRecord() }
+        setupRecordRows(r)
+    }
+
+    /** Jeda/Lanjutkan dan pilihan kapsul timer; muncul hanya saat merekam. */
+    private fun setupRecordRows(r: View) {
+        val pause = r.findViewById<LinearLayout>(R.id.btnRecPause)
+        val capsule = r.findViewById<LinearLayout>(R.id.btnCapsule)
+        if (!RecorderService.recording) return
+        pause.visibility = View.VISIBLE
+        capsule.visibility = View.VISIBLE
+
+        val pauseText = pause.getChildAt(1) as TextView
+        val capsuleText = capsule.getChildAt(1) as TextView
+        var paused = RecorderService.isPaused
+        pauseText.text = if (paused) "Lanjutkan" else "Jeda rekam"
+        capsuleText.text = if (prefs().getBoolean("capsule", false)) "Kapsul: tampil" else "Kapsul: sembunyi"
+
+        fun send(action: String) {
+            startService(Intent(this, RecorderService::class.java).setAction(action))
+        }
+        pause.setOnClickListener {
+            send(RecorderService.ACTION_PAUSE)
+            if (paused) {
+                // dilanjutkan: panel ditutup supaya tidak ikut terekam
+                hidePanel()
+            } else {
+                paused = true
+                pauseText.text = "Lanjutkan"
+            }
+        }
+        capsule.setOnClickListener {
+            val show = !prefs().getBoolean("capsule", false)
+            prefs().edit().putBoolean("capsule", show).apply()
+            capsuleText.text = if (show) "Kapsul: tampil" else "Kapsul: sembunyi"
+            send(RecorderService.ACTION_CAPSULE)
+        }
+    }
+
+    // cek berkala: pasang ulang pegangan kalau terlepas
+    private val watchdog = object : Runnable {
+        override fun run() {
+            checkHandle()
+            main.postDelayed(this, 4000)
+        }
+    }
+
+    /** Sengaja tidak menyentuh posisi, supaya tidak mengganggu saat pegangan sedang digeser. */
+    private fun checkHandle() {
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        if (root != null || dock != null || capturing) return
+        val view = handle
+        val lp = handleLp
+        val alive = view != null && lp != null && view.isAttachedToWindow &&
+            runCatching { wm.updateViewLayout(view, lp) }.isSuccess
+        if (alive) {
+            view?.alpha = 1f
+            view?.visibility = View.VISIBLE
+        } else {
+            view?.let { runCatching { wm.removeViewImmediate(it) } }
+            handle = null
+            runCatching { addHandle() }
+        }
     }
 
     /** Sub-panel melayang di samping panel, rata bawah dengan tombol kapsul. */
