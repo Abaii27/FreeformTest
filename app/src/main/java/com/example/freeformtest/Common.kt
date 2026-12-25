@@ -60,3 +60,12 @@ fun Context.panelApps(): List<String> {
 fun Context.savePanelApps(apps: List<String>) {
     prefs().edit().putString("apps", apps.take(MAX_APPS).joinToString("\n")).apply()
 }
+
+// ukuran yang bisa diatur di halaman pengaturan (dalam dp)
+fun Context.handleLength() = prefs().getInt("handle_len", 56)
+fun Context.handleThickness() = prefs().getInt("handle_thick", 4)
+fun Context.panelWidth() = prefs().getInt("panel_w", 156)
+fun Context.handleWindowWidth() = dp(maxOf(26, handleThickness() + 18))
+fun Context.handleWindowHeight() = dp(handleLength() + 40)
+
+val SLOT_NAMES = arrayOf("Kosong", "Status baterai", "Tanggal lengkap", "Catatan singkat")

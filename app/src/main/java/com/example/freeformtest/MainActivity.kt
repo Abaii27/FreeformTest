@@ -2,6 +2,10 @@ package com.example.freeformtest
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.text.InputFilter
+import android.widget.EditText
+import android.widget.SeekBar
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
@@ -67,6 +71,12 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        row(R.id.rowSlot) { chooseSlot() }
+        slider(R.id.seekLen, R.id.valLen, "handle_len", handleLength(), SmartPanelService.ACTION_APPLY)
+        slider(R.id.seekThick, R.id.valThick, "handle_thick", handleThickness(), SmartPanelService.ACTION_APPLY)
+        // lebar panel: dilepas -> panel ditampilkan sebagai pratinjau
+        slider(R.id.seekWidth, R.id.valWidth, "panel_w", panelWidth(), SmartPanelService.ACTION_SHOW)
+
         Shizuku.addRequestPermissionResultListener(onPermission)
         Shizuku.addBinderReceivedListener(onBinder)
         if (s == null) enter()
@@ -83,6 +93,54 @@ class MainActivity : Activity() {
         Shizuku.removeRequestPermissionResultListener(onPermission)
         Shizuku.removeBinderReceivedListener(onBinder)
         super.onDestroy()
+    }
+
+    private fun slider(seekId: Int, valueId: Int, key: String, current: Int, action: String) {
+        val value = findViewById<TextView>(valueId)
+        val bar = findViewById<SeekBar>(seekId)
+        value.text = "$current dp"
+        bar.progress = current
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seek: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                prefs().edit().putInt(key, progress).apply()
+                value.text = "$progress dp"
+                if (action == SmartPanelService.ACTION_APPLY) send(action)
+            }
+            override fun onStartTrackingTouch(seek: SeekBar) {}
+            override fun onStopTrackingTouch(seek: SeekBar) = send(action)
+        })
+    }
+
+    private fun send(action: String) {
+        if (prefs().getBoolean("enabled", false) && Settings.canDrawOverlays(this))
+            startForegroundService(Intent(this, SmartPanelService::class.java).setAction(action))
+    }
+
+    private fun chooseSlot() {
+        AlertDialog.Builder(this)
+            .setTitle("Isi di bawah jam")
+            .setSingleChoiceItems(SLOT_NAMES, prefs().getInt("slot", 0)) { dialog, which ->
+                prefs().edit().putInt("slot", which).apply()
+                dialog.dismiss()
+                refresh()
+                if (which == 3) editNote()
+            }
+            .show()
+    }
+
+    private fun editNote() {
+        val input = EditText(this).apply {
+            setText(prefs().getString("note", ""))
+            hint = "Tulis catatan singkat"
+            filters = arrayOf(InputFilter.LengthFilter(60))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Catatan")
+            .setView(input)
+            .setPositiveButton("Simpan") { _, _ -> prefs().edit().putString("note", input.text.toString().trim()).apply() }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     /** Baris bisa ditekan, mengecil halus ke 0.96 lalu kembali. */
@@ -127,6 +185,7 @@ class MainActivity : Activity() {
         toggle(R.id.swPanel, enabled)
         toggle(R.id.swGlass, !prefs().getBoolean("light", true))
         badge(enabled)
+        findViewById<TextView>(R.id.valSlot).text = SLOT_NAMES[prefs().getInt("slot", 0).coerceIn(0, SLOT_NAMES.size - 1)]
         status(R.id.dotOverlay, R.id.stateOverlay, Settings.canDrawOverlays(this))
         status(R.id.dotShizuku, R.id.stateShizuku, Shell.ready())
         status(R.id.dotBattery, R.id.stateBattery, batteryIgnored())
