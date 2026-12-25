@@ -60,33 +60,77 @@ val lp = params(dp(16), dp(80)).apply {
         v.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
             view.systemGestureExclusionRects = listOf(Rect(0, 0, view.width, view.height))
         }
-        var x0 = 0f; var y0 = 0f; var startY = 0; var mode = 0 // 1 tarik, 2 pindah
+        placeCapsule(v, isLeft())
+        var x0 = 0f; var y0 = 0f; var startY = 0
+        var mode = 0 // 1 tarik buka, 2 geser naik-turun, 3 pindah bebas
         val slop = ViewConfiguration.get(this).scaledTouchSlop
+        val longPress = Runnable {
+            if (mode == 0 && v.isAttachedToWindow) {
+                mode = 3
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                v.animate().scaleX(1.3f).scaleY(1.15f).setDuration(120).start()
+            }
+        }
         v.setOnTouchListener { _, e ->
             val dx = e.rawX - x0; val dy = e.rawY - y0
+            val maxY = screenH() - dp(80)
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; startY = lp.y; mode = 0 }
+                MotionEvent.ACTION_DOWN -> {
+                    x0 = e.rawX; y0 = e.rawY; startY = lp.y; mode = 0
+                    main.postDelayed(longPress, 300)
+                }
                 MotionEvent.ACTION_MOVE -> {
                     if (mode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
+                        main.removeCallbacks(longPress)
                         mode = if (abs(dy) > abs(dx)) 2 else 1
                         if (mode == 1) showPanel()
                     }
                     if (mode == 2) {
-                        lp.y = (startY + dy.toInt()).coerceIn(0, screenH() - dp(80))
+                        lp.y = (startY + dy.toInt()).coerceIn(0, maxY)
                         wm.updateViewLayout(v, lp)
                     }
-if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14).toFloat()) else (dp(250) + dx).coerceAtLeast(-dp(14).toFloat())
+                    if (mode == 3) {
+                        val screenW = resources.displayMetrics.widthPixels
+                        lp.gravity = Gravity.TOP or Gravity.LEFT
+                        lp.x = (e.rawX.toInt() - v.width / 2).coerceIn(0, screenW - v.width)
+                        lp.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                        wm.updateViewLayout(v, lp)
+                    }
+                    if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14).toFloat()) else (dp(250) + dx).coerceAtLeast(-dp(14).toFloat())
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> when {
-                    mode == 2 -> prefs().edit().putFloat("handle_y", lp.y / screenH().toFloat()).apply()
-                    mode == 1 -> if ((if (isLeft()) dx > dp(50) else dx < -dp(50)) && e.actionMasked == MotionEvent.ACTION_UP) settle() else hidePanel()
-                    e.actionMasked == MotionEvent.ACTION_UP -> { showPanel(); settle() }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    main.removeCallbacks(longPress)
+                    val up = e.actionMasked == MotionEvent.ACTION_UP
+                    when (mode) {
+                        1 -> if (up && (if (isLeft()) dx > dp(50) else dx < -dp(50))) settle() else hidePanel()
+                        2 -> prefs().edit().putFloat("handle_y", lp.y / screenH().toFloat()).apply()
+                        3 -> {
+                            val left = e.rawX < resources.displayMetrics.widthPixels / 2
+                            lp.gravity = Gravity.TOP or if (left) Gravity.LEFT else Gravity.RIGHT
+                            lp.x = 0
+                            placeCapsule(v, left)
+                            v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                            wm.updateViewLayout(v, lp)
+                            prefs().edit().putBoolean("panel_left", left)
+                                .putFloat("handle_y", lp.y / screenH().toFloat()).apply()
+                        }
+                        else -> if (up) { showPanel(); settle() }
+                    }
                 }
             }
             true
         }
         wm.addView(v, lp)
         handle = v
+    }
+
+    private fun placeCapsule(v: View, left: Boolean) {
+        val capsule = (v as FrameLayout).getChildAt(0)
+        val clp = capsule.layoutParams as FrameLayout.LayoutParams
+        clp.gravity = Gravity.CENTER_VERTICAL or if (left) Gravity.LEFT else Gravity.RIGHT
+        clp.leftMargin = dp(2); clp.rightMargin = dp(2)
+        clp.marginStart = dp(2); clp.marginEnd = dp(2)
+        capsule.layoutParams = clp
     }
 
     private fun panel(): SwipeLayout? = root?.findViewById(R.id.panel)
@@ -148,11 +192,15 @@ val drag = r.findViewById<View>(R.id.btnDragPanel)
         var dragX = 0f; var dragTx = 0f
         drag.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { dragX = e.rawX; dragTx = p.translationX; true }
+                MotionEvent.ACTION_DOWN -> {
+                    drag.parent.requestDisallowInterceptTouchEvent(true)
+                    p.animate().cancel()
+                    dragX = e.rawX; dragTx = p.translationX; true
+                }
                 MotionEvent.ACTION_MOVE -> { p.translationX = dragTx + (e.rawX - dragX); true }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val dx = e.rawX - dragX
-val goLeft = if (isLeft()) dx < dp(60) else dx < -dp(60)
+val goLeft = if (isLeft()) dx <= dp(40) else dx < -dp(40)
                     if (goLeft != isLeft()) {
                         prefs().edit().putBoolean("panel_left", goLeft).apply()
                         hidePanel()
@@ -332,7 +380,7 @@ private fun toggleScreenRecord() {
     }
 
     override fun onDestroy() {
-        virtualWindow.close()
+        virtualWindow.destroy()
         main.removeCallbacksAndMessages(null)
         root?.let { runCatching { wm.removeView(it) } }
         handle?.let { runCatching { wm.removeView(it) } }

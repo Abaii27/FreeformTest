@@ -61,17 +61,15 @@ class VirtualDisplayService(private val base: Context) : IVirtualDisplayService.
         -1
     }
 
-    override fun startApp(component: String, displayId: Int): Boolean = try {
+    override fun startApp(component: String, displayId: Int): String = try {
         val process = ProcessBuilder(
             "am", "start", "--display", displayId.toString(), "-f", "0x10000000", "-n", component
         ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        val ok = process.waitFor() == 0 && !output.contains("Error") && !output.contains("Exception")
-        if (!ok) Log.e(TAG, output)
-        ok
+        val output = process.inputStream.bufferedReader().readText().trim()
+        "$output\n[exit ${process.waitFor()}]"
     } catch (e: Exception) {
         Log.e(TAG, "startApp gagal", e)
-        false
+        "Error: ${e.message}"
     }
 
     override fun injectTouch(event: MotionEvent, displayId: Int) {

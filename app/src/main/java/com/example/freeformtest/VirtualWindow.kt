@@ -29,19 +29,23 @@ class VirtualWindow(private val context: Context) {
     private var height = 0
     private var dpi = 0
     private var component: ComponentName? = null
+    private var status: TextView? = null
+    private var bound = false
 
     private val args = Shizuku.UserServiceArgs(
         ComponentName(context.packageName, VirtualDisplayService::class.java.name)
-    ).daemon(false).processNameSuffix("vd").version(1)
+    ).daemon(false).processNameSuffix("vd").version(2)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder == null || !binder.pingBinder()) return fail("Service Shizuku tidak merespons")
             service = IVirtualDisplayService.Stub.asInterface(binder)
+            say("2/4 Service Shizuku tersambung")
             startDisplay()
         }
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
+            bound = false
             close()
         }
     }
@@ -54,8 +58,23 @@ class VirtualWindow(private val context: Context) {
         if (!ready) return false
         component = target
         show(target)
-        return runCatching { Shizuku.bindUserService(args, connection) }
+        if (service?.asBinder()?.pingBinder() == true) {
+            startDisplay()
+            return true
+        }
+        return runCatching { Shizuku.bindUserService(args, connection); bound = true }
             .onFailure { close() }.isSuccess
+    }
+
+    private fun say(text: String) {
+        status?.apply { visibility = View.VISIBLE; this.text = text }
+    }
+
+    fun destroy() {
+        close()
+        if (bound) runCatching { Shizuku.unbindUserService(args, connection, true) }
+        bound = false
+        service = null
     }
 
     private fun dp(v: Int) = (v * context.resources.displayMetrics.density).toInt()
@@ -97,6 +116,10 @@ class VirtualWindow(private val context: Context) {
             view.findViewById<TextView>(R.id.appTitle).text = pm.getApplicationLabel(info)
         }
 
+        status = view.findViewById(R.id.status)
+        status?.layoutParams = status?.layoutParams?.also { it.width = width }
+        say("1/4 Menyambung ke Shizuku...")
+
         var startX = 0; var startY = 0; var touchX = 0f; var touchY = 0f
         view.findViewById<View>(R.id.titleBar).setOnTouchListener { _, e ->
             when (e.actionMasked) {
@@ -125,7 +148,7 @@ class VirtualWindow(private val context: Context) {
         texture.layoutParams = texture.layoutParams.also { it.width = width; it.height = height }
 var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
         val minW = dp(160); val minH = dp(240)
-        val maxW = (context.resources.displayMetrics.widthPixels * 0.92f).toInt()
+        val maxW = (context.resources.displayMetrics.widthPixels * 0.86f).toInt()
         val maxH = (context.resources.displayMetrics.heightPixels * 0.85f).toInt()
         view.findViewById<View>(R.id.btnResize).setOnTouchListener { _, e ->
             when (e.actionMasked) {
@@ -157,9 +180,24 @@ var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
                 st.setDefaultBufferSize(width, height)
             }
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture) = true
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+                status?.visibility = View.GONE // gambar sudah masuk
+            }
         }
         texture.setOnTouchListener { v, e -> forward(e, v); true }
+
+        fun scale(factor: Float) {
+            val size = texture.layoutParams
+            // batasi faktor supaya rasio layar tetap sama (tidak gepeng)
+            val low = maxOf(minW.toFloat() / size.width, minH.toFloat() / size.height)
+            val high = minOf(maxW.toFloat() / size.width, maxH.toFloat() / size.height)
+            val f = factor.coerceIn(minOf(low, 1f), maxOf(high, 1f))
+            size.width = (size.width * f).toInt()
+            size.height = (size.height * f).toInt()
+            texture.layoutParams = size
+        }
+        view.findViewById<View>(R.id.btnBigger).setOnClickListener { scale(1.15f) }
+        view.findViewById<View>(R.id.btnSmaller).setOnClickListener { scale(0.87f) }
 
         wm.addView(view, params)
         root = view
@@ -172,11 +210,17 @@ var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
         val target = component ?: return
         if (displayId >= 0) return
         displayId = runCatching { svc.createDisplay(out, width, height, dpi) }.getOrDefault(-1)
-        if (displayId < 0) return fail("Gagal membuat Virtual Display")
+        if (displayId < 0) return say("Gagal membuat Virtual Display (langkah 3)")
+        say("3/4 Display #$displayId dibuat, membuka aplikasi...")
         val id = displayId
         Thread {
-            val ok = runCatching { svc.startApp(target.flattenToString(), id) }.getOrDefault(false)
-            if (!ok) main.post { if (displayId == id) fail("Aplikasi tidak bisa dibuka di jendela") }
+            val result = runCatching { svc.startApp(target.flattenToString(), id) }
+                .getOrElse { "Error: ${it.message}" }
+            main.post {
+                if (displayId == id && status?.visibility == View.VISIBLE) {
+                    say("4/4 Display #$id, menunggu gambar.\n$result")
+                }
+            }
         }.start()
     }
 
@@ -216,7 +260,9 @@ var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
             Thread { runCatching { svc?.releaseDisplay(id) } }.start()
         }
         if (view != null) runCatching { wm.removeView(view) }
-        // Ubah true menjadi false supaya service tidak dimatikan paksa saat ganti aplikasi
-        runCatching { Shizuku.unbindUserService(args, connection, false) }
-        service = null
-    }}
+        // surface lama harus dibuang, kalau tidak jendela berikutnya kosong
+        surface?.release()
+        surface = null
+        status = null
+    }
+}
