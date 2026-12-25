@@ -52,7 +52,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
 
     private fun addHandle() {
         val v = LayoutInflater.from(this).inflate(R.layout.handle, FrameLayout(this), false)
-        val lp = params(dp(28), dp(110)).apply {
+val lp = params(dp(16), dp(80)).apply {
             gravity = Gravity.TOP or if (isLeft()) Gravity.START else Gravity.END
             y = (screenH() * prefs().getFloat("handle_y", 0.35f)).toInt()
         }
@@ -72,7 +72,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
                         if (mode == 1) showPanel()
                     }
                     if (mode == 2) {
-                        lp.y = (startY + dy.toInt()).coerceIn(0, screenH() - dp(110))
+                        lp.y = (startY + dy.toInt()).coerceIn(0, screenH() - dp(80))
                         wm.updateViewLayout(v, lp)
                     }
 if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14).toFloat()) else (dp(250) + dx).coerceAtLeast(-dp(14).toFloat())
@@ -113,7 +113,7 @@ light -> 0xFAFFFFFFL to 0xF0E9ECF8L
         p.isClickable = true
 val plp = p.layoutParams as FrameLayout.LayoutParams
         plp.gravity = (if (isLeft()) Gravity.START else Gravity.END) or Gravity.TOP
-        if (isLeft()) { plp.marginStart = dp(10); plp.marginEnd = 0 } else { plp.marginEnd = dp(10); plp.marginStart = 0 }
+        if (isLeft()) { plp.marginStart = dp(0); plp.marginEnd = 0 } else { plp.marginEnd = dp(0); plp.marginStart = 0 }
         plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.2f).toInt() else dp(8)
         p.layoutParams = plp
         r.findViewById<TextView>(R.id.title).setTextColor(fg)
@@ -152,7 +152,7 @@ val drag = r.findViewById<View>(R.id.btnDragPanel)
                 MotionEvent.ACTION_MOVE -> { p.translationX = dragTx + (e.rawX - dragX); true }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val dx = e.rawX - dragX
-                    val goLeft = if (isLeft()) dx > -dp(60) else dx < -dp(60)
+val goLeft = if (isLeft()) dx < dp(60) else dx < -dp(60)
                     if (goLeft != isLeft()) {
                         prefs().edit().putBoolean("panel_left", goLeft).apply()
                         hidePanel()
