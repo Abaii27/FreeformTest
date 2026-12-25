@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.ContentValues
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -51,6 +52,9 @@ class RecorderService : Service() {
     private var file: ParcelFileDescriptor? = null
     private var uri: Uri? = null
     private var capsule: View? = null
+    private var capsuleParams: WindowManager.LayoutParams? = null
+    // kartu pratinjau; service tetap hidup selama kartunya tampil
+    private val videoPreview by lazy { VideoPreview(this) { if (!recording) stopSelf() } }
     private var paused = false
     private var elapsed = 0L      // durasi sebelum jeda terakhir
     private var resumedAt = 0L
@@ -79,6 +83,7 @@ class RecorderService : Service() {
             return START_NOT_STICKY
         }
         if (recording) return START_NOT_STICKY
+        videoPreview.remove() // jangan sampai kartu lama ikut terekam (tanpa stopSelf)
 
         // Wajib jadi foreground service SEBELUM mengambil MediaProjection
         startForeground(2, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -153,7 +158,8 @@ class RecorderService : Service() {
         projection = mp
         mp.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                stopRecording()
+                // abaikan callback dari sesi yang sudah kita hentikan sendiri
+                if (projection === mp) stopRecording()
             }
         }, main)
         display = mp.createVirtualDisplay(
@@ -231,22 +237,44 @@ class RecorderService : Service() {
 
         wm.addView(view, params)
         capsule = view
+        capsuleParams = params
         main.post(tick)
     }
 
     private fun stopRecording() {
         if (!recording) {
-            stopSelf()
+            if (!videoPreview.showing) stopSelf()
             return
         }
         recording = false
-        val saved = runCatching { recorder?.stop() }.isSuccess
-        release(saved)
-        Toast.makeText(
-            this, if (saved) "Tersimpan di Movies/ScreenRecords" else "Rekaman gagal disimpan",
-            Toast.LENGTH_SHORT
-        ).show()
-        stopSelf()
+        var saved = runCatching { recorder?.stop() }.isSuccess
+        val video = uri
+        saved = runCatching { release(saved) }.isSuccess && saved
+        stopForeground(STOP_FOREGROUND_REMOVE)
+
+        if (saved && video != null) {
+            val shown = runCatching { videoPreview.show(video) }.isSuccess
+            if (!shown) {
+                toast("Tersimpan di Movies/ScreenRecords")
+                stopSelf()
+            }
+        } else {
+            toast("Rekaman gagal disimpan")
+            stopSelf()
+        }
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // rotasi: kapsul jangan sampai tertinggal di luar layar
+        val view = capsule ?: return
+        val params = capsuleParams ?: return
+        val screen = wm.maximumWindowMetrics.bounds
+        params.x = params.x.coerceIn(0, max(0, screen.width() - view.width))
+        params.y = params.y.coerceIn(0, max(0, screen.height() - view.height))
+        wm.updateViewLayout(view, params)
     }
 
     private fun release(saved: Boolean) {
@@ -254,6 +282,7 @@ class RecorderService : Service() {
         main.removeCallbacks(tick)
         capsule?.let { runCatching { wm.removeView(it) } }
         capsule = null
+        capsuleParams = null
         display?.release()
         display = null
         runCatching { recorder?.release() }
@@ -272,6 +301,7 @@ class RecorderService : Service() {
 
     override fun onDestroy() {
         if (recording) stopRecording()
+        videoPreview.remove()
         super.onDestroy()
     }
 }
