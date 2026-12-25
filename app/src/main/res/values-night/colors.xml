@@ -1,1 +1,11 @@
-
+<resources>
+    <color name="ui_bg">#0B0D14</color>
+    <color name="ui_card">#161A26</color>
+    <color name="ui_line">#17FFFFFF</color>
+    <color name="ui_text">#F2F3F8</color>
+    <color name="ui_sub">#979DB0</color>
+    <color name="ui_accent">#8B93FF</color>
+    <color name="ui_on">#3DD68C</color>
+    <color name="ui_off">#5C6275</color>
+    <color name="ui_track">#343A4C</color>
+</resources>
