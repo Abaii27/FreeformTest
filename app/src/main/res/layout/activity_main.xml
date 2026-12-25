@@ -1,12 +1,154 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true">
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Smart Panel" android:textSize="26sp" android:textStyle="bold" android:layout_marginBottom="16dp"/>
-    <Button android:id="@+id/btnToggle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Smart Panel"/>
-    <Button android:id="@+id/btnTheme" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kaca: Gelap"/>
-    <Button android:id="@+id/btnOverlay" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Atur Izin Overlay"/>
-    <Button android:id="@+id/btnBattery" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Abaikan Optimasi Baterai"/>
-    <Button android:id="@+id/btnShizuku" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Izinkan Shizuku"/>
-    <Button android:id="@+id/btnNotif" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Matikan Notifikasi Panel"/>
-    <Button android:id="@+id/btnFreeform" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Dukungan Freeform"/>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true">
+
+  <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:orientation="vertical" android:padding="20dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
+        android:paddingTop="16dp" android:paddingBottom="6dp">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="Smart Panel" android:textColor="@color/ui_text" android:textSize="30sp"
+            android:fontFamily="sans-serif-light" />
+        <TextView android:id="@+id/badge" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="5dp" android:paddingBottom="5dp"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+        android:background="@drawable/card" android:clipToOutline="true" android:orientation="vertical">
+        <LinearLayout android:id="@+id/rowPanel" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:paddingTop="10dp" android:paddingBottom="10dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_row_panel"
+                android:tint="@color/ui_accent" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Smart Panel" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/descPanel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Pegangan di tepi layar" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <Switch android:id="@+id/swPanel" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:clickable="false" android:focusable="false" android:showText="false" android:splitTrack="false"
+                android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
+        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1px" android:layout_marginStart="56dp" android:background="@color/ui_line" />
+        <LinearLayout android:id="@+id/rowGlass" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:paddingTop="10dp" android:paddingBottom="10dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_row_glass"
+                android:tint="@color/ui_accent" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Kaca gelap" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/descGlass" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Matikan untuk panel terang" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <Switch android:id="@+id/swGlass" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:clickable="false" android:focusable="false" android:showText="false" android:splitTrack="false"
+                android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+        android:background="@drawable/card" android:clipToOutline="true" android:orientation="vertical">
+        <LinearLayout android:id="@+id/rowOverlay" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:paddingTop="10dp" android:paddingBottom="10dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_row_overlay"
+                android:tint="@color/ui_accent" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Izin overlay" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/descOverlay" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Tampil di atas aplikasi lain" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <FrameLayout android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="6dp">
+                <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/dot_off" />
+                <View android:id="@+id/dotOverlay" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:alpha="0" android:background="@drawable/dot_on" />
+            </FrameLayout>
+            <TextView android:id="@+id/stateOverlay" android:minWidth="44dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" />
+        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1px" android:layout_marginStart="56dp" android:background="@color/ui_line" />
+        <LinearLayout android:id="@+id/rowShizuku" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:paddingTop="10dp" android:paddingBottom="10dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_row_shizuku"
+                android:tint="@color/ui_accent" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Shizuku" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/descShizuku" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Untuk jendela dan tangkap layar" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <FrameLayout android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="6dp">
+                <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/dot_off" />
+                <View android:id="@+id/dotShizuku" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:alpha="0" android:background="@drawable/dot_on" />
+            </FrameLayout>
+            <TextView android:id="@+id/stateShizuku" android:minWidth="44dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" />
+        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1px" android:layout_marginStart="56dp" android:background="@color/ui_line" />
+        <LinearLayout android:id="@+id/rowBattery" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:paddingTop="10dp" android:paddingBottom="10dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_row_battery"
+                android:tint="@color/ui_accent" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Optimasi baterai" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/descBattery" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Agar panel tidak dimatikan sistem" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <FrameLayout android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="6dp">
+                <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/dot_off" />
+                <View android:id="@+id/dotBattery" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:alpha="0" android:background="@drawable/dot_on" />
+            </FrameLayout>
+            <TextView android:id="@+id/stateBattery" android:minWidth="44dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" />
+        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1px" android:layout_marginStart="56dp" android:background="@color/ui_line" />
+        <LinearLayout android:id="@+id/rowFreeform" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:paddingTop="10dp" android:paddingBottom="10dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_row_freeform"
+                android:tint="@color/ui_accent" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Dukungan freeform" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/descFreeform" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Perlu restart HP sekali" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <FrameLayout android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="6dp">
+                <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/dot_off" />
+                <View android:id="@+id/dotFreeform" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:alpha="0" android:background="@drawable/dot_on" />
+            </FrameLayout>
+            <TextView android:id="@+id/stateFreeform" android:minWidth="44dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+        android:background="@drawable/card" android:clipToOutline="true" android:orientation="vertical">
+        <LinearLayout android:id="@+id/rowNotif" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:paddingTop="10dp" android:paddingBottom="10dp" android:clickable="true" android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_row_notif"
+                android:tint="@color/ui_accent" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Notifikasi panel" android:fontFamily="sans-serif-medium" />
+                <TextView android:id="@+id/descNotif" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Ketuk untuk mengaturnya" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <FrameLayout android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="6dp">
+                <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/dot_off" />
+                <View android:id="@+id/dotNotif" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:alpha="0" android:background="@drawable/dot_on" />
+            </FrameLayout>
+            <TextView android:id="@+id/stateNotif" android:minWidth="44dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" />
+        </LinearLayout>
+    </LinearLayout>
+
   </LinearLayout>
 </ScrollView>
