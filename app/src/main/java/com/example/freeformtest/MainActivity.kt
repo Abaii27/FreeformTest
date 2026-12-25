@@ -80,7 +80,18 @@ class MainActivity : Activity() {
             )
             toast("Handle dipasang ulang")
         }
-        row(R.id.rowMascot) { prefs().edit().putBoolean("mascot", !prefs().getBoolean("mascot", true)).apply() }
+        row(R.id.rowMascot) {
+            prefs().edit().putBoolean("mascot", !prefs().getBoolean("mascot", true)).apply()
+            send(SmartPanelService.ACTION_APPLY)
+        }
+        row(R.id.rowPet) {
+            if (!prefs().getBoolean("enabled", false)) return@row toast("Nyalakan Smart Panel dulu")
+            val on = !prefs().getBoolean("pet", false)
+            // mode main butuh maskotnya dinyalakan
+            prefs().edit().putBoolean("pet", on).apply()
+            if (on) prefs().edit().putBoolean("mascot", true).apply()
+            send(SmartPanelService.ACTION_APPLY)
+        }
         slider(R.id.seekLen, R.id.valLen, "handle_len", handleLength(), SmartPanelService.ACTION_APPLY)
         slider(R.id.seekThick, R.id.valThick, "handle_thick", handleThickness(), SmartPanelService.ACTION_APPLY)
         // lebar panel: dilepas -> panel ditampilkan sebagai pratinjau
@@ -195,6 +206,7 @@ class MainActivity : Activity() {
         toggle(R.id.swGlass, !prefs().getBoolean("light", true))
         badge(enabled)
         toggle(R.id.swMascot, prefs().getBoolean("mascot", true))
+        toggle(R.id.swPet, prefs().getBoolean("pet", false) && prefs().getBoolean("mascot", true))
         findViewById<TextView>(R.id.valSlot).text = SLOT_NAMES[prefs().getInt("slot", 0).coerceIn(0, SLOT_NAMES.size - 1)]
         status(R.id.dotOverlay, R.id.stateOverlay, Settings.canDrawOverlays(this))
         status(R.id.dotShizuku, R.id.stateShizuku, Shell.ready())

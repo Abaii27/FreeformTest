@@ -56,6 +56,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
         picker = AppPicker(this) { showPanel(); settle() }
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
         })
         val nm = getSystemService(NotificationManager::class.java)
@@ -71,6 +72,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
             prefs().edit().putFloat("handle_y", 0.35f).apply()
             rebuildOverlay()
         } else ensureHandle()
+        syncPet()
         if (i?.action == ACTION_SHOW) { hidePanel(); showPanel(); settle() }
         return START_STICKY
     }
@@ -121,6 +123,11 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                pet?.setActive(false)
+                return
+            }
+            pet?.setActive(true)
             if (android.provider.Settings.canDrawOverlays(this@SmartPanelService)) ensureHandle()
         }
     }
@@ -533,6 +540,47 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     }
 
     private var mascot: ChibiMascotView? = null
+    private var pet: PetOverlay? = null
+
+    private fun petWanted() = prefs().getBoolean("pet", false) && prefs().getBoolean("mascot", true)
+
+    /** Samakan jendela Free Roam dengan pilihan mode. */
+    private fun syncPet(startX: Int = -1, startY: Int = 0) {
+        if (petWanted() && android.provider.Settings.canDrawOverlays(this)) {
+            if (pet == null) {
+                val x = if (startX >= 0) startX else screenW() / 2
+                pet = PetOverlay(this).also { it.show(x, maxOf(startY, 0)) }
+            }
+        } else {
+            pet?.destroy()
+            pet = null
+        }
+        mascot?.away = petWanted()
+    }
+
+    /** Ketuk 1x: panggil/pulangkan. Ketuk 2x: ganti mode Panel <-> Main. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun mascotTaps(tab: View, view: ChibiMascotView) {
+        tab.setOnClickListener { if (!prefs().getBoolean("pet", false)) view.toggle() }
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                tab.performClick()
+                return true
+            }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val on = !prefs().getBoolean("pet", false)
+                prefs().edit().putBoolean("pet", on).apply()
+                tab.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                toast(if (on) "Mode Main Aktif" else "Kembali ke Panel")
+                val at = IntArray(2)
+                tab.getLocationOnScreen(at)
+                syncPet(at[0], at[1] - dp(60))
+                return true
+            }
+        })
+        tab.setOnTouchListener { _, e -> detector.onTouchEvent(e) }
+    }
 
     /**
      * Pasang maskot di atas panel. Skala SVG mengikuti lebar kartu jam (270 satuan),
@@ -554,7 +602,8 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
 
         tab.visibility = View.VISIBLE
         tab.scaleX = if (mirrored) -1f else 1f
-        tab.setOnClickListener { view.toggle() }
+        mascotTaps(tab, view)
+        view.away = petWanted()
         // dirender 2x ukuran tampil lalu diperkecil supaya garisnya lebih halus
         view.pivotX = 0f
         view.pivotY = 0f
@@ -822,8 +871,9 @@ private fun toggleScreenRecord() {
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
         rebuildOverlay()
+        pet?.onScreenChanged()
         // sebagian ROM terlambat memperbarui ukuran layar saat rotasi
-        main.postDelayed({ ensureHandle() }, 400)
+        main.postDelayed({ ensureHandle(); pet?.onScreenChanged() }, 400)
     }
 
     override fun onDestroy() {
@@ -833,6 +883,8 @@ private fun toggleScreenRecord() {
         removeDock()
         mascot?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
         mascot = null
+        pet?.destroy()
+        pet = null
         picker.close()
         preview.close()
         root?.let { runCatching { wm.removeView(it) } }
