@@ -38,7 +38,7 @@ class MainActivity : Activity() {
             val svc = Intent(this, SmartPanelService::class.java)
             if (on) startForegroundService(svc) else stopService(svc)
         }
-        row(R.id.rowGlass) { prefs().edit().putBoolean("light", !prefs().getBoolean("light", false)).apply() }
+        row(R.id.rowGlass) { prefs().edit().putBoolean("light", !prefs().getBoolean("light", true)).apply() }
         row(R.id.rowOverlay) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
@@ -125,7 +125,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         val enabled = prefs().getBoolean("enabled", false)
         toggle(R.id.swPanel, enabled)
-        toggle(R.id.swGlass, !prefs().getBoolean("light", false))
+        toggle(R.id.swGlass, !prefs().getBoolean("light", true))
         badge(enabled)
         status(R.id.dotOverlay, R.id.stateOverlay, Settings.canDrawOverlays(this))
         status(R.id.dotShizuku, R.id.stateShizuku, Shell.ready())

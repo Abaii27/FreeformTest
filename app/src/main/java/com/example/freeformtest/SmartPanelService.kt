@@ -20,6 +20,8 @@ import android.graphics.drawable.RippleDrawable
 import android.os.*
 import android.view.*
 import android.view.animation.PathInterpolator
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.*
 import kotlin.math.abs
 
@@ -201,21 +203,17 @@ val lp = params(dp(16), dp(80)).apply {
         if (root != null) return
         val r = LayoutInflater.from(this).inflate(R.layout.panel, FrameLayout(this), false) as FrameLayout
         val blur = wm.isCrossWindowBlurEnabled
-        val light = prefs().getBoolean("light", false)
-        val fg = if (light) 0xFF141A2E.toInt() else -1
-        val rim = (if (light) 0xF2FFFFFFL else 0x80FFFFFFL).toInt()
-        val chip = (if (light) 0x8CFFFFFFL else 0x2BFFFFFFL).toInt()
-        // Gradasi kaca; lebih pekat kalau ROM tidak mendukung blur
-        val (g1, g2) = when {
-            blur && light -> 0xCCFFFFFFL to 0x73FFFFFFL
-            blur -> 0x52FFFFFFL to 0x14FFFFFFL
-light -> 0xFAFFFFFFL to 0xF0E9ECF8L
-            else -> 0xF2514A7CL to 0xEE1F1A45L
-        }
+        val light = prefs().getBoolean("light", true)
+        val fg = if (light) 0xFF1B2B24.toInt() else -1
+        val rim = (if (light) 0xE6FFFFFFL else 0x80FFFFFFL).toInt()
+        val chip = (if (light) 0x80FFFFFFL else 0x2BFFFFFFL).toInt()
         val p = r.findViewById<SwipeLayout>(R.id.panel)
-        if (light) p.background = box(24, rim, *intArrayOf(g1.toInt(), g2.toInt(), g2.toInt(), g1.toInt()))
-        else p.setBackgroundResource(if (blur) R.drawable.glass else R.drawable.glass_solid)
-        p.elevation = dp(12).toFloat()
+        p.setBackgroundResource(when {
+            light && blur -> R.drawable.glass_mint
+            light -> R.drawable.glass_mint_solid
+            blur -> R.drawable.glass
+            else -> R.drawable.glass_solid
+        })
         p.onClose = { hidePanel() }
         p.isClickable = true
 val plp = p.layoutParams as FrameLayout.LayoutParams
@@ -223,45 +221,32 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         if (isLeft()) { plp.marginStart = dp(0); plp.marginEnd = 0 } else { plp.marginEnd = dp(0); plp.marginStart = 0 }
         plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.14f).toInt() else dp(8)
         p.layoutParams = plp
-        // header: jam, suhu, baterai
+        // gelembung jam, suhu, baterai
         for (id in intArrayOf(R.id.clock, R.id.date, R.id.txtTemp, R.id.txtBattery))
             r.findViewById<TextView>(id).setTextColor(fg)
-        for (id in intArrayOf(R.id.cardClock, R.id.cardStats, R.id.bottomBar))
-            r.findViewById<View>(id).background = box(18, rim and 0x66FFFFFF, chip)
+        r.findViewById<View>(R.id.grip).background = box(2, 0, fg and 0x66FFFFFF)
+        listOf(R.id.bubbleClock, R.id.txtTemp, R.id.txtBattery).forEachIndexed { i, id ->
+            val bubble = r.findViewById<View>(id)
+            bubble.background = box(25, rim, chip)
+            popIn(bubble, i)
+            bouncy(bubble)
+        }
         watchBattery(r)
-        r.findViewById<View>(R.id.line).setBackgroundColor(rim and 0x80FFFFFF.toInt())
         val grid = r.findViewById<GridLayout>(R.id.grid)
         fillGrid(grid, fg)
         // batasi tinggi daftar; sisanya bisa di-scroll
         grid.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // sisakan ruang untuk header dan bar bawah supaya keduanya selalu terlihat
-        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(230))
+        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(200))
             .coerceAtLeast(dp(84))
         val scroll = r.findViewById<ScrollView>(R.id.scroll)
         scroll.layoutParams = scroll.layoutParams.also { it.height = minOf(grid.measuredHeight, maxList) }
 
-        fun style(v: ImageView, on: Boolean) {
-            v.imageTintList = ColorStateList.valueOf(if (on) -1 else fg)
-            v.background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF),
-                box(14, 0, if (on) 0xD95B7CFF.toInt() else 0), box(14, 0, -1))
-            press(v)
-        }
-        val floating = r.findViewById<ImageView>(R.id.btnFloat)
-        style(floating, prefs().getBoolean("float", true))
-        floating.setOnClickListener {
-            val on = !prefs().getBoolean("float", true)
-            prefs().edit().putBoolean("float", on).apply()
-            style(floating, on)
-            toast("Floating window " + if (on) "aktif" else "mati")
-        }
-        val shot = r.findViewById<ImageView>(R.id.btnShot)
-        style(shot, false); shot.setOnClickListener { screenshot() }
-        val record = r.findViewById<ImageView>(R.id.btnRecord)
-        style(record, RecorderService.recording); record.setOnClickListener { toggleScreenRecord() }
-        val edit = r.findViewById<ImageView>(R.id.btnEdit)
-        style(edit, false); edit.setOnClickListener { hidePanel(); picker.show() }
-        r.setOnClickListener { hidePanel() }
+        setupSubPanels(r, p, fg, rim, chip, light)
+        // ketuk luar: tutup sub-panel dulu, baru panel
+        r.setOnClickListener { if (!closeSubs(r)) hidePanel() }
+        p.setOnClickListener { closeSubs(r) }
         val drag = r.findViewById<View>(R.id.btnDragPanel)
         var downX = 0f; var downY = 0f; var docking = false
         val dragSlop = ViewConfiguration.get(this).scaledTouchSlop
@@ -274,6 +259,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
                 MotionEvent.ACTION_MOVE -> {
                     if (!docking && (abs(e.rawX - downX) > dragSlop || abs(e.rawY - downY) > dragSlop)) {
                         docking = true
+                        closeSubs(r)
                         // panel mengecil ke arah jari; jendelanya tetap ada agar sentuhan tidak putus
                         p.animate().cancel()
                         p.pivotX = p.width / 2f; p.pivotY = 0f
@@ -310,6 +296,7 @@ p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
         val r = root ?: return
         root = null
         handle?.alpha = 1f
+        closeSubs(r)
 r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) else dp(260)).toFloat()).scaleX(0.9f).scaleY(1.04f)
             .setInterpolator(spring).setDuration(380).withEndAction { runCatching { wm.removeView(r) } }.start()
     }
@@ -328,6 +315,110 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val s = if (down) 0.9f else 1f
         view.animate().scaleX(s).scaleY(s).setDuration(130).start()
         false
+    }
+
+    /** Gelembung muncul membesar dengan sedikit pantulan. */
+    private fun popIn(v: View, index: Int) {
+        v.alpha = 0f
+        v.scaleX = 0.6f
+        v.scaleY = 0.6f
+        v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(80L + index * 60L)
+            .setInterpolator(OvershootInterpolator(2.2f)).setDuration(420).start()
+    }
+
+    /** Ditekan mengecil, dilepas memantul. */
+    private fun bouncy(v: View) = v.setOnTouchListener { view, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN ->
+                view.animate().alpha(1f).scaleX(0.9f).scaleY(0.86f).setStartDelay(0)
+                    .setInterpolator(null).setDuration(100).start()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                view.animate().scaleX(1f).scaleY(1f).setStartDelay(0)
+                    .setInterpolator(OvershootInterpolator(4f)).setDuration(380).start()
+        }
+        true
+    }
+
+    private fun setupSubPanels(r: FrameLayout, p: View, fg: Int, rim: Int, chip: Int, light: Boolean) {
+        val tools = r.findViewById<LinearLayout>(R.id.subTools)
+        val control = r.findViewById<LinearLayout>(R.id.subControl)
+        val bar = r.findViewById<View>(R.id.bottomBar)
+
+        for (panel in listOf(tools, control)) {
+            panel.setBackgroundResource(if (light) R.drawable.glass_mint_solid else R.drawable.glass_solid)
+            for (i in 0 until panel.childCount) {
+                val row = panel.getChildAt(i) as LinearLayout
+                row.background = RippleDrawable(
+                    ColorStateList.valueOf(0x33000000), box(16, rim, chip), null)
+                for (j in 0 until row.childCount) when (val child = row.getChildAt(j)) {
+                    is ImageView -> child.imageTintList = ColorStateList.valueOf(fg)
+                    is TextView -> child.setTextColor(fg)
+                }
+                press(row)
+            }
+        }
+
+        fun capsuleButton(id: Int, target: View, other: View) {
+            val button = r.findViewById<ImageView>(id)
+            button.imageTintList = ColorStateList.valueOf(fg)
+            button.background = RippleDrawable(ColorStateList.valueOf(0x33000000), box(17, rim, chip), null)
+            press(button)
+            button.setOnClickListener {
+                hideSub(other)
+                if (target.visibility == View.VISIBLE) hideSub(target) else showSub(target, p, bar)
+            }
+        }
+        capsuleButton(R.id.btnTools, tools, control)
+        capsuleButton(R.id.btnControl, control, tools)
+
+        val floatState = r.findViewById<TextView>(R.id.txtFloatState)
+        fun showFloatState() {
+            val on = prefs().getBoolean("float", true)
+            floatState.text = if (on) "On" else "Off"
+            floatState.setTextColor(if (on) 0xFF12A364.toInt() else fg and 0x80FFFFFF.toInt())
+        }
+        showFloatState()
+        r.findViewById<View>(R.id.btnFloat).setOnClickListener {
+            prefs().edit().putBoolean("float", !prefs().getBoolean("float", true)).apply()
+            showFloatState()
+        }
+        r.findViewById<View>(R.id.btnEdit).setOnClickListener { hidePanel(); picker.show() }
+        r.findViewById<View>(R.id.btnShot).setOnClickListener { screenshot() }
+        val record = r.findViewById<LinearLayout>(R.id.btnRecord)
+        if (RecorderService.recording) (record.getChildAt(1) as TextView).text = "Stop rekam"
+        record.setOnClickListener { toggleScreenRecord() }
+    }
+
+    /** Sub-panel melayang di samping panel, rata bawah dengan tombol kapsul. */
+    private fun showSub(sub: View, panel: View, bar: View) {
+        sub.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val lp = sub.layoutParams as FrameLayout.LayoutParams
+        lp.gravity = Gravity.TOP or if (isLeft()) Gravity.LEFT else Gravity.RIGHT
+        val beside = panel.width + dp(8)
+        lp.leftMargin = if (isLeft()) beside else 0
+        lp.rightMargin = if (isLeft()) 0 else beside
+        lp.topMargin = (panel.top + bar.bottom - sub.measuredHeight).coerceAtLeast(dp(8))
+        sub.layoutParams = lp
+        sub.animate().cancel()
+        sub.visibility = View.VISIBLE
+        sub.alpha = 0f
+        sub.translationY = dp(12).toFloat()
+        sub.animate().alpha(1f).translationY(0f).setInterpolator(DecelerateInterpolator())
+            .setDuration(200).withEndAction(null).start()
+    }
+
+    private fun hideSub(sub: View) {
+        if (sub.visibility != View.VISIBLE) return
+        sub.animate().alpha(0f).translationY(dp(10).toFloat()).setDuration(150)
+            .withEndAction { sub.visibility = View.GONE }.start()
+    }
+
+    /** true kalau tadi ada sub-panel yang terbuka. */
+    private fun closeSubs(r: View): Boolean {
+        val subs = listOf<View>(r.findViewById(R.id.subTools), r.findViewById(R.id.subControl))
+        val wasOpen = subs.any { it.visibility == View.VISIBLE }
+        subs.forEach { hideSub(it) }
+        return wasOpen
     }
 
     /** Suhu dan baterai; receiver hanya aktif selama panel ada di layar. */
