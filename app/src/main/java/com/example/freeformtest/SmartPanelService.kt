@@ -27,6 +27,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.*
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class SmartPanelService : Service() {
     private lateinit var wm: WindowManager
@@ -46,12 +47,17 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onBind(i: Intent?): IBinder? = null
 
     companion object { const val ACTION_SHOW = "show"
-        const val ACTION_APPLY = "apply" }
+        const val ACTION_APPLY = "apply"
+        const val ACTION_RESET = "reset" }
 
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
         picker = AppPicker(this) { showPanel(); settle() }
+        registerReceiver(screenReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        })
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("panel", "Smart Panel", NotificationManager.IMPORTANCE_MIN))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -61,8 +67,10 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
-        if (handle == null) addHandle()
-        if (i?.action == ACTION_APPLY || i?.action == ACTION_SHOW) applyHandleSize()
+        if (i?.action == ACTION_RESET) {
+            prefs().edit().putFloat("handle_y", 0.35f).apply()
+            rebuildOverlay()
+        } else ensureHandle()
         if (i?.action == ACTION_SHOW) { hidePanel(); showPanel(); settle() }
         return START_STICKY
     }
@@ -72,13 +80,69 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or extra,
         PixelFormat.TRANSLUCENT)
 
-    private fun screenH() = resources.displayMetrics.heightPixels
+    private fun screenH() = wm.maximumWindowMetrics.bounds.height()
+    private fun screenW() = wm.maximumWindowMetrics.bounds.width()
+
+    /** Menempel di tepi asli layar: tidak digeser oleh poni, tapi tetap menghindari tombol navigasi. */
+    private fun WindowManager.LayoutParams.stickToEdge() {
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        fitInsetsTypes = WindowInsets.Type.navigationBars()
+    }
+
+    private fun maxHandleY() = maxOf(0, screenH() - handleWindowHeight())
+
+    /** Pastikan pegangan ada, terlihat, berukuran benar, dan di dalam layar. */
+    private fun ensureHandle() {
+        if (handle?.parent == null) {
+            handle = null
+            addHandle()
+        }
+        if (dock != null || capturing) return
+        if (root == null) handle?.alpha = 1f
+        applyHandleSize()
+    }
+
+    /** Bangun ulang semua jendela overlay dari awal. */
+    private fun rebuildOverlay() {
+        main.removeCallbacks(dockTimeout)
+        removeDock()
+        root?.let { runCatching { wm.removeViewImmediate(it) } }
+        root = null
+        handle?.let { runCatching { wm.removeViewImmediate(it) } }
+        handle = null
+        addHandle()
+    }
+
+    // kalau sentuhan "hilang" saat memindah, jangan biarkan jendela tak terlihat menutupi layar
+    private val dockTimeout = Runnable {
+        removeDock()
+        hidePanel()
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (android.provider.Settings.canDrawOverlays(this@SmartPanelService)) ensureHandle()
+        }
+    }
+
+    /** Dijadwalkan hidup lagi kalau aplikasi disapu dari daftar aplikasi terbaru. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (!prefs().getBoolean("enabled", false)) return
+        val restart = PendingIntent.getForegroundService(
+            this, 3, Intent(this, SmartPanelService::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        getSystemService(AlarmManager::class.java)
+            .set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 1000, restart)
+    }
 
     private fun addHandle() {
         val v = LayoutInflater.from(this).inflate(R.layout.handle, FrameLayout(this), false)
 val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
             gravity = Gravity.TOP or if (isLeft()) Gravity.START else Gravity.END
-            y = (screenH() * prefs().getFloat("handle_y", 0.35f)).toInt()
+            // posisi tersimpan di luar layar (mis. setelah rotasi) dikembalikan ke dalam
+            y = (screenH() * prefs().getFloat("handle_y", 0.35f)).toInt().coerceIn(0, maxHandleY())
+            stickToEdge()
         }
         // Cegah gestur back merebut sentuhan di area pegangan
         v.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
@@ -117,10 +181,10 @@ val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
                         mode = 3
                     }
                     if (mode == 2) {
-                        val left = e.rawX < resources.displayMetrics.widthPixels / 2
+                        val left = e.rawX < screenW() / 2
                         lp.gravity = Gravity.TOP or if (left) Gravity.LEFT else Gravity.RIGHT
                         lp.x = 0
-                        lp.y = (startY + dy.toInt()).coerceIn(0, screenH() - handleWindowHeight())
+                        lp.y = (startY + dy.toInt()).coerceIn(0, maxHandleY())
                         if (left != side) {
                             side = left
                             placeCapsule(v, left)
@@ -150,7 +214,14 @@ val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
         val lp = handleLp ?: return
         lp.width = handleWindowWidth()
         lp.height = handleWindowHeight()
-        lp.y = lp.y.coerceIn(0, screenH() - handleWindowHeight())
+        lp.y = (screenH() * prefs().getFloat("handle_y", 0.35f)).toInt().coerceIn(0, maxHandleY())
+        lp.x = 0
+        lp.gravity = Gravity.TOP or if (isLeft()) Gravity.LEFT else Gravity.RIGHT
+        (v as FrameLayout).getChildAt(0).apply {
+            animate().cancel()
+            scaleX = 1f
+            scaleY = 1f
+        }
         placeCapsule(v, isLeft())
         wm.updateViewLayout(v, lp)
     }
@@ -168,51 +239,46 @@ val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
 
     private fun dockStart(rawX: Float, rawY: Float) {
         removeDock()
-        val card = FrameLayout(this).apply {
-            background = box(16, 0x40FFFFFF, 0xF23C3C40.toInt())
-            addView(View(context).apply { background = box(2, 0, 0x99FFFFFF.toInt()) },
-                FrameLayout.LayoutParams(dp(20), dp(3), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-                    .apply { topMargin = dp(8) })
-            scaleX = 0.6f; scaleY = 0.6f; alpha = 0f
-        }
-        val lp = params(dp(44), dp(104), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).apply {
+        val w = dp(handleThickness() + 2)
+        val h = dp(handleLength())
+        val line = View(this).apply { background = box(4, 0, 0xCCFFFFFF.toInt()) }
+        val lp = params(w, h, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = rawX.toInt() - dp(22)
-            y = rawY.toInt() - dp(12)
+            x = rawX.toInt() - w / 2
+            y = rawY.toInt() - h / 2
+            stickToEdge()
         }
-        wm.addView(card, lp)
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160).start()
-        dock = card; dockLp = lp
-        dockMover = WindowMover(wm, card, lp).apply { sync() }
+        wm.addView(line, lp)
+        dock = line; dockLp = lp
+        dockMover = WindowMover(wm, line, lp).apply { sync() }
+        main.postDelayed(dockTimeout, 8000)
     }
 
     private fun dockMove(rawX: Float, rawY: Float) {
-        dockMover?.to(rawX - dp(22), (rawY - dp(12)).coerceAtLeast(0f))
+        main.removeCallbacks(dockTimeout)
+        main.postDelayed(dockTimeout, 8000)
+        dockMover?.to(rawX - dp(handleThickness() + 2) / 2, (rawY - dp(handleLength()) / 2).coerceAtLeast(0f))
     }
 
-    /** Lepas: kapsul meluncur ke tepi terdekat lalu berubah jadi pegangan. */
+    /** Lepas: garis meluncur ke tepi terdekat lalu berubah jadi pegangan. */
     private fun dockEnd(rawX: Float, rawY: Float) {
-        val screenW = resources.displayMetrics.widthPixels
-        val left = rawX < screenW / 2
-        val targetY = (rawY - dp(12)).coerceIn(0f, (screenH() - dp(104)).toFloat())
-        val card = dock ?: return
-        dockMover?.to(if (left) 0f else (screenW - dp(44)).toFloat(), targetY, 18f)
-        card.animate().scaleX(0.2f).alpha(0f).setStartDelay(160).setDuration(160).start()
+        main.removeCallbacks(dockTimeout)
+        val line = dock ?: return
+        val left = rawX < screenW() / 2
+        val targetY = (rawY.toInt() - handleWindowHeight() / 2).coerceIn(0, maxHandleY())
+        dockMover?.to(
+            if (left) 0f else (screenW() - dp(handleThickness() + 2)).toFloat(),
+            (targetY + dp(20)).toFloat(), 18f
+        )
+        line.animate().alpha(0f).setStartDelay(180).setDuration(140).start()
         val oldPanel = root
         root = null
+        prefs().edit().putBoolean("panel_left", left)
+            .putFloat("handle_y", targetY / screenH().toFloat()).apply()
         main.postDelayed({
-            if (dock === card) removeDock()
+            if (dock === line) removeDock()
             oldPanel?.let { runCatching { wm.removeView(it) } }
-            val v = handle ?: return@postDelayed
-            val lp = handleLp ?: return@postDelayed
-            lp.gravity = Gravity.TOP or if (left) Gravity.LEFT else Gravity.RIGHT
-            lp.x = 0
-            lp.y = (targetY.toInt() + dp(12)).coerceIn(0, screenH() - handleWindowHeight())
-            placeCapsule(v, left)
-            wm.updateViewLayout(v, lp)
-            v.animate().alpha(1f).setDuration(150).start()
-            prefs().edit().putBoolean("panel_left", left)
-                .putFloat("handle_y", lp.y / screenH().toFloat()).apply()
+            ensureHandle()
         }, 330)
     }
 
@@ -274,11 +340,15 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         p.setOnClickListener { closeSubs(r) }
         val drag = r.findViewById<View>(R.id.btnDragPanel)
         var downX = 0f; var downY = 0f; var lastX = 0f; var lastY = 0f; var docking = false
+        var armed = false
         val dragSlop = ViewConfiguration.get(this).scaledTouchSlop
         val holdBar = Runnable {
             if (root !== r) return@Runnable
-            docking = true
+            armed = true
             drag.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        fun startDocking() {
+            docking = true
             closeSubs(r)
             // panel mengecil ke arah jari; jendelanya tetap ada agar sentuhan tidak putus
             p.animate().cancel()
@@ -296,13 +366,14 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     drag.parent.requestDisallowInterceptTouchEvent(true)
-                    downX = e.rawX; downY = e.rawY; docking = false
-                    main.postDelayed(holdBar, 350)
+                    downX = e.rawX; downY = e.rawY; docking = false; armed = false
+                    main.postDelayed(holdBar, 600)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (docking) dockMove(e.rawX, e.rawY)
-                    else if (abs(e.rawX - downX) > dragSlop * 2 || abs(e.rawY - downY) > dragSlop * 2)
-                        main.removeCallbacks(holdBar)
+                    else if (abs(e.rawX - downX) > dragSlop * 2 || abs(e.rawY - downY) > dragSlop * 2) {
+                        if (armed) startDocking() else main.removeCallbacks(holdBar)
+                    }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     main.removeCallbacks(holdBar)
@@ -332,7 +403,10 @@ p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
     private fun hidePanel() {
         val r = root ?: return
         root = null
+        main.removeCallbacks(dockTimeout)
+        removeDock()
         handle?.alpha = 1f
+        applyHandleSize()
         closeSubs(r)
 r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) else dp(260)).toFloat()).scaleX(0.9f).scaleY(1.04f)
             .setInterpolator(spring).setDuration(380).withEndAction { runCatching { wm.removeView(r) } }.start()
@@ -481,16 +555,21 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         tab.visibility = View.VISIBLE
         tab.scaleX = if (mirrored) -1f else 1f
         tab.setOnClickListener { view.toggle() }
-        view.scaleX = if (mirrored) -1f else 1f
+        // dirender 2x ukuran tampil lalu diperkecil supaya garisnya lebih halus
+        view.pivotX = 0f
+        view.pivotY = 0f
+        view.scaleX = if (mirrored) -0.5f else 0.5f
+        view.scaleY = 0.5f
         r.addView(view, FrameLayout.LayoutParams(
-            (376 * unit).toInt(), (260 * unit).toInt(), Gravity.TOP or Gravity.LEFT
+            (752 * unit).toInt(), (520 * unit).toInt(), Gravity.TOP or Gravity.LEFT
         ))
 
         r.viewTreeObserver.addOnPreDrawListener {
             val top = p.top + p.translationY + bubble.top
-            view.translationX = p.translationX +
-                if (mirrored) p.left + bubble.right - 364 * unit else p.left + bubble.left - 12 * unit
-            view.translationY = top - 110 * unit
+            val x = p.translationX +
+                if (mirrored) p.left + bubble.right - 364 * unit + 376 * unit else p.left + bubble.left - 12 * unit
+            view.translationX = x.roundToInt().toFloat()
+            view.translationY = (top - 110 * unit).roundToInt().toFloat()
             tab.translationX = p.translationX + if (mirrored) p.left - dp(30) else p.right
             tab.translationY = top + bubble.height
             view.alpha = p.alpha
@@ -742,11 +821,13 @@ private fun toggleScreenRecord() {
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
-        hidePanel()
-        handle?.let { wm.removeView(it); handle = null; addHandle() }
+        rebuildOverlay()
+        // sebagian ROM terlambat memperbarui ukuran layar saat rotasi
+        main.postDelayed({ ensureHandle() }, 400)
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenReceiver) }
         virtualWindow.destroy()
         main.removeCallbacksAndMessages(null)
         removeDock()

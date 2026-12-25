@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.view.MotionEvent
+import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
@@ -12,6 +13,7 @@ import android.webkit.WebViewClient
 class ChibiMascotView(context: Context) : WebView(context) {
 
     init {
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
         setBackgroundColor(Color.TRANSPARENT)
         settings.javaScriptEnabled = true
         isVerticalScrollBarEnabled = false

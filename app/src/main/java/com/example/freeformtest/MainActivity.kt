@@ -72,6 +72,14 @@ class MainActivity : Activity() {
         }
 
         row(R.id.rowSlot) { chooseSlot() }
+        row(R.id.rowRestart) {
+            if (!Settings.canDrawOverlays(this)) return@row toast("Izinkan overlay dulu")
+            prefs().edit().putBoolean("enabled", true).apply()
+            startForegroundService(
+                Intent(this, SmartPanelService::class.java).setAction(SmartPanelService.ACTION_RESET)
+            )
+            toast("Handle dipasang ulang")
+        }
         row(R.id.rowMascot) { prefs().edit().putBoolean("mascot", !prefs().getBoolean("mascot", true)).apply() }
         slider(R.id.seekLen, R.id.valLen, "handle_len", handleLength(), SmartPanelService.ACTION_APPLY)
         slider(R.id.seekThick, R.id.valThick, "handle_thick", handleThickness(), SmartPanelService.ACTION_APPLY)
