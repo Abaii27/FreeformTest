@@ -8,7 +8,7 @@ interface IVirtualDisplayService {
     void destroy() = 16777114;
 
     int createDisplay(in Surface surface, int width, int height, int dpi) = 1;
-    boolean startApp(String component, int displayId) = 2;
+    String startApp(String component, int displayId) = 2;
     oneway void injectTouch(in MotionEvent event, int displayId) = 3;
     oneway void sendBack(int displayId) = 4;
     void releaseDisplay(int displayId) = 5;
