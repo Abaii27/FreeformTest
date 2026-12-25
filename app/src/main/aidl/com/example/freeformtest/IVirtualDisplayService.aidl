@@ -12,4 +12,5 @@ interface IVirtualDisplayService {
     oneway void injectTouch(in MotionEvent event, int displayId) = 3;
     oneway void sendBack(int displayId) = 4;
     void releaseDisplay(int displayId) = 5;
+    String lastError() = 6;
 }
