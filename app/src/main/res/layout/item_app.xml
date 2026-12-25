@@ -1,8 +1,12 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="74dp" android:layout_height="wrap_content" android:orientation="vertical"
-    android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="6dp" android:clipChildren="false">
-    <ImageView android:id="@+id/icon" android:layout_width="42dp" android:layout_height="42dp" />
+    android:layout_width="72dp" android:layout_height="wrap_content" android:orientation="vertical"
+    android:gravity="center_horizontal" android:paddingBottom="3dp" android:clipChildren="false" android:clipToPadding="false">
+    <FrameLayout android:layout_width="52dp" android:layout_height="46dp" android:clipChildren="false">
+        <View android:id="@+id/bubble" android:layout_width="46dp" android:layout_height="46dp"
+            android:layout_gravity="center" android:alpha="0" android:background="@drawable/glass_bubble" />
+        <ImageView android:id="@+id/icon" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center" />
+    </FrameLayout>
     <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="3dp" android:paddingStart="3dp" android:paddingEnd="3dp" android:gravity="center"
+        android:paddingStart="3dp" android:paddingEnd="3dp" android:gravity="center" android:includeFontPadding="false"
         android:maxLines="1" android:ellipsize="end" android:textSize="10sp" />
 </LinearLayout>

@@ -5,6 +5,12 @@
     android:orientation="vertical"
     android:padding="8dp">
 
+    <FrameLayout android:layout_width="104dp" android:layout_height="30dp">
+        <TextView android:id="@+id/btnClosePreview" android:layout_width="28dp" android:layout_height="28dp"
+            android:layout_gravity="end|top" android:background="@drawable/round_button" android:gravity="center"
+            android:text="✕" android:textColor="#FFFFFF" android:textSize="13sp" android:contentDescription="Tutup pratinjau" />
+    </FrameLayout>
+
     <ImageView android:id="@+id/thumb" android:layout_width="104dp" android:layout_height="232dp"
         android:scaleType="fitCenter" />
 
