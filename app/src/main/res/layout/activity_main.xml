@@ -150,5 +150,52 @@
         </LinearLayout>
     </LinearLayout>
 
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+        android:background="@drawable/card" android:clipToOutline="true" android:orientation="vertical">
+        <LinearLayout android:id="@+id/rowSlot" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:clickable="true" android:focusable="true" android:foreground="?android:attr/selectableItemBackground">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="Isi di bawah jam" android:textColor="@color/ui_text" android:textSize="15sp" />
+            <TextView android:id="@+id/valSlot" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/ui_accent" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingStart="18dp" android:paddingEnd="16dp" android:paddingTop="12dp" android:paddingBottom="6dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="Tinggi pegangan" android:textColor="@color/ui_text" android:textSize="14sp" />
+                <TextView android:id="@+id/valLen" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/ui_sub" android:textSize="12sp" />
+            </LinearLayout>
+            <SeekBar android:id="@+id/seekLen" android:layout_width="match_parent" android:layout_height="36dp"
+                android:min="32" android:max="140" android:paddingStart="6dp" android:paddingEnd="6dp"
+                android:progressTint="@color/ui_accent" android:thumbTint="@color/ui_accent" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingStart="18dp" android:paddingEnd="16dp" android:paddingTop="12dp" android:paddingBottom="6dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="Tebal pegangan" android:textColor="@color/ui_text" android:textSize="14sp" />
+                <TextView android:id="@+id/valThick" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/ui_sub" android:textSize="12sp" />
+            </LinearLayout>
+            <SeekBar android:id="@+id/seekThick" android:layout_width="match_parent" android:layout_height="36dp"
+                android:min="3" android:max="12" android:paddingStart="6dp" android:paddingEnd="6dp"
+                android:progressTint="@color/ui_accent" android:thumbTint="@color/ui_accent" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingStart="18dp" android:paddingEnd="16dp" android:paddingTop="12dp" android:paddingBottom="6dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="Lebar panel" android:textColor="@color/ui_text" android:textSize="14sp" />
+                <TextView android:id="@+id/valWidth" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/ui_sub" android:textSize="12sp" />
+            </LinearLayout>
+            <SeekBar android:id="@+id/seekWidth" android:layout_width="match_parent" android:layout_height="36dp"
+                android:min="140" android:max="220" android:paddingStart="6dp" android:paddingEnd="6dp"
+                android:progressTint="@color/ui_accent" android:thumbTint="@color/ui_accent" />
+        </LinearLayout>
+    </LinearLayout>
   </LinearLayout>
 </ScrollView>

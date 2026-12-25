@@ -13,7 +13,7 @@
         android:paddingEnd="6dp"
         android:paddingBottom="6dp">
 
-        <FrameLayout android:id="@+id/btnDragPanel" android:layout_width="match_parent" android:layout_height="16dp">
+        <FrameLayout android:id="@+id/btnDragPanel" android:layout_width="match_parent" android:layout_height="22dp">
             <View android:id="@+id/grip" android:layout_width="32dp" android:layout_height="4dp" android:layout_gravity="center" />
         </FrameLayout>
 
@@ -26,20 +26,19 @@
                 android:format12Hour="EEE, d MMM" android:format24Hour="EEE, d MMM" android:textSize="10sp" />
         </LinearLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
-            android:orientation="horizontal" android:clipChildren="false">
-            <TextView android:id="@+id/txtTemp" android:layout_width="0dp" android:layout_height="28dp" android:layout_weight="1"
-                android:gravity="center" android:text="--°C" android:textSize="11sp" android:textStyle="bold" android:maxLines="1" />
-            <View android:layout_width="4dp" android:layout_height="1dp" />
-            <TextView android:id="@+id/txtBattery" android:layout_width="0dp" android:layout_height="28dp" android:layout_weight="1"
-                android:gravity="center" android:text="--%" android:textSize="11sp" android:textStyle="bold" android:maxLines="1" />
-        </LinearLayout>
+        <TextView android:id="@+id/slot" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:gravity="center" android:maxLines="2" android:ellipsize="end"
+            android:padding="6dp" android:textSize="11sp" android:visibility="gone" />
 
         <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="4dp" android:overScrollMode="ifContentScrolls" android:scrollbars="none"
             android:fadingEdgeLength="16dp" android:requiresFadingEdge="vertical">
-            <GridLayout android:id="@+id/grid" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal" android:columnCount="2" />
+            <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <GridLayout android:id="@+id/grid" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal" android:columnCount="2" />
+                <View android:id="@+id/lens" android:layout_width="0dp" android:layout_height="0dp"
+                    android:alpha="0" android:background="@drawable/glass_bubble" />
+            </FrameLayout>
         </ScrollView>
 
         <LinearLayout android:id="@+id/bottomBar" android:layout_width="match_parent" android:layout_height="wrap_content"
