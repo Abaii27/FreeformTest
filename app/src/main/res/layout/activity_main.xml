@@ -197,5 +197,18 @@
                 android:progressTint="@color/ui_accent" android:thumbTint="@color/ui_accent" />
         </LinearLayout>
     </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+        android:background="@drawable/card" android:clipToOutline="true" android:orientation="vertical">
+        <LinearLayout android:id="@+id/rowMascot" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:clickable="true" android:focusable="true" android:foreground="?android:attr/selectableItemBackground">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginEnd="12dp" android:text="Tampilkan Maskot &amp; Tombol Clock Buddy"
+                android:textColor="@color/ui_text" android:textSize="15sp" />
+            <Switch android:id="@+id/swMascot" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:clickable="false" android:focusable="false" android:showText="false" android:splitTrack="false"
+                android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
+        </LinearLayout>
+    </LinearLayout>
   </LinearLayout>
 </ScrollView>

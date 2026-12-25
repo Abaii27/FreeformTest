@@ -1,7 +1,8 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:clipChildren="false">
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
     <com.example.freeformtest.SwipeLayout
         android:id="@+id/panel"
@@ -51,6 +52,12 @@
                 android:src="@drawable/ic_bar_tune" android:contentDescription="Kontrol panel" />
         </LinearLayout>
     </com.example.freeformtest.SwipeLayout>
+
+    <!-- Tombol pemanggil maskot; posisinya diatur dari kode -->
+    <View android:id="@+id/btnMascot" android:layout_width="30dp" android:layout_height="40dp"
+        android:layout_gravity="top|left" android:background="@drawable/mascot_tab"
+        android:clickable="true" android:focusable="true" android:visibility="gone"
+        android:contentDescription="Panggil Clock Buddy" />
 
     <!-- Sub-panel: untuk menambah tombol, salin satu baris di dalamnya -->
     <LinearLayout android:id="@+id/subTools" android:layout_width="140dp" android:layout_height="wrap_content"
