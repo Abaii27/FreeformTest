@@ -59,14 +59,30 @@
             android:id="@+id/texture"
             android:layout_width="240dp"
             android:layout_height="420dp" />
-
-        <TextView
-            android:id="@+id/btnBack"
+<LinearLayout
             android:layout_width="match_parent"
             android:layout_height="40dp"
-            android:gravity="center"
-            android:text="←"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/btnBack"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="←"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"/>
+
+            <TextView
+                android:id="@+id/btnResize"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="↘"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"/>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
