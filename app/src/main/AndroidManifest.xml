@@ -11,9 +11,10 @@
         <action android:name="android.intent.action.VIEW"/>
         <data android:scheme="https"/>
     </intent></queries>
-    <application android:label="FreeformTest" android:icon="@drawable/ic_float"
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/HomeTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
