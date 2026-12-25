@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -23,7 +24,11 @@
         </activity>
         <activity android:name=".PickerActivity" android:exported="false" android:taskAffinity=""
             android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
-        <service android:name=".SmartPanelService" android:exported="false"/>
+        <service android:name=".SmartPanelService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Panel samping mengambang yang dijalankan pengguna"/>
+        </service>
         <service android:name=".RecorderService" android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone"/>
         <activity android:name=".RecordPermissionActivity" android:exported="false" android:taskAffinity=""
