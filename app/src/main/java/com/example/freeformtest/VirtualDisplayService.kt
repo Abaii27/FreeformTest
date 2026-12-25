@@ -92,6 +92,20 @@ class VirtualDisplayService : IVirtualDisplayService.Stub() {
         "Error: ${e.message}"
     }
 
+    /** Kalau keluaran tidak dikenali, anggap aplikasi masih ada supaya tidak diapa-apakan. */
+    override fun hasVisibleApp(displayId: Int): Boolean = try {
+        val process = ProcessBuilder("am", "stack", "list").redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        process.waitFor()
+        val tasks = output.split("RootTask id=").drop(1)
+        tasks.isEmpty() || tasks.any {
+            Regex("displayId=$displayId\\b").containsMatchIn(it) && it.contains("visible=true")
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "hasVisibleApp gagal", e)
+        true
+    }
+
     override fun injectTouch(event: MotionEvent, displayId: Int) {
         event.source = InputDevice.SOURCE_TOUCHSCREEN
         inject(event, displayId)

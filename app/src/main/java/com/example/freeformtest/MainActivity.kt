@@ -1,6 +1,5 @@
 package com.example.freeformtest
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -14,7 +13,6 @@ class MainActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         setContentView(R.layout.activity_main)
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         click(R.id.btnToggle) {
             val on = !prefs().getBoolean("enabled", false)
             if (on && !Settings.canDrawOverlays(this)) return@click toast("Izinkan overlay dulu")
@@ -25,6 +23,11 @@ class MainActivity : Activity() {
         click(R.id.btnTheme) { prefs().edit().putBoolean("light", !prefs().getBoolean("light", false)).apply() }
         click(R.id.btnOverlay) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        click(R.id.btnNotif) {
+            toast("Matikan saklar notifikasinya")
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }
         click(R.id.btnBattery) {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))

@@ -23,7 +23,7 @@ class VirtualWindow(private val context: Context) {
     private var root: View? = null
     private var service: IVirtualDisplayService? = null
     private var surface: Surface? = null
-    private var displayId = -1
+    @Volatile private var displayId = -1
     private var width = 0
     private var height = 0
     private var dpi = 0
@@ -33,7 +33,7 @@ class VirtualWindow(private val context: Context) {
 
     private val args = Shizuku.UserServiceArgs(
         ComponentName(context.packageName, VirtualDisplayService::class.java.name)
-    ).daemon(false).processNameSuffix("vd").version(4)
+    ).daemon(false).processNameSuffix("vd").version(5)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -110,25 +110,6 @@ class VirtualWindow(private val context: Context) {
             y = dp(80)
         }
 
-        // Blur di belakang jendela (berlaku untuk seluruh layar); tombol ◐ untuk mematikan
-        fun applyBlur(on: Boolean) {
-            if (on && blurOk) {
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                params.blurBehindRadius = 40
-            } else {
-                params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                params.blurBehindRadius = 0
-            }
-        }
-        applyBlur(context.prefs().getBoolean("vw_blur", true))
-        view.findViewById<View>(R.id.btnBlur).setOnClickListener {
-            val on = !context.prefs().getBoolean("vw_blur", true)
-            context.prefs().edit().putBoolean("vw_blur", on).apply()
-            applyBlur(on)
-            wm.updateViewLayout(view, params)
-            if (!blurOk) Toast.makeText(context, "HP ini tidak mengaktifkan blur jendela", Toast.LENGTH_SHORT).show()
-        }
-
         val pm = context.packageManager
         runCatching {
             val info = pm.getApplicationInfo(target.packageName, 0)
@@ -180,7 +161,18 @@ class VirtualWindow(private val context: Context) {
         }
         view.findViewById<View>(R.id.btnClose).setOnClickListener { close() }
         view.findViewById<View>(R.id.btnBack).setOnClickListener {
-            if (displayId >= 0) runCatching { service?.sendBack(displayId) }
+            val id = displayId
+            val svc = service
+            val app = component
+            if (id < 0 || svc == null || app == null) return@setOnClickListener
+            Thread {
+                runCatching {
+                    svc.sendBack(id)
+                    Thread.sleep(700)
+                    // Back di halaman utama menutup aplikasi dan jendela jadi beku: buka lagi
+                    if (displayId == id && !svc.hasVisibleApp(id)) svc.startApp(app.flattenToString(), id)
+                }
+            }.start()
         }
 
         val texture = view.findViewById<TextureView>(R.id.texture)
