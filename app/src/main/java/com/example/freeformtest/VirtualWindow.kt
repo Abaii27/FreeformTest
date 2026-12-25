@@ -123,15 +123,15 @@ class VirtualWindow(private val context: Context) {
 
         val texture = view.findViewById<TextureView>(R.id.texture)
         texture.layoutParams = texture.layoutParams.also { it.width = width; it.height = height }
-        var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
+var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
         val minW = dp(160); val minH = dp(240)
         val maxW = (context.resources.displayMetrics.widthPixels * 0.92f).toInt()
         val maxH = (context.resources.displayMetrics.heightPixels * 0.85f).toInt()
         view.findViewById<View>(R.id.btnResize).setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    rStartW = texture.layoutParams.width
-                    rStartH = texture.layoutParams.height
+                    rStartW = if (texture.layoutParams.width > 0) texture.layoutParams.width else texture.width
+                    rStartH = if (texture.layoutParams.height > 0) texture.layoutParams.height else texture.height
                     rTouchX = e.rawX; rTouchY = e.rawY
                     true
                 }
@@ -139,6 +139,8 @@ class VirtualWindow(private val context: Context) {
                     val nw = (rStartW + (e.rawX - rTouchX).toInt()).coerceIn(minW, maxW)
                     val nh = (rStartH + (e.rawY - rTouchY).toInt()).coerceIn(minH, maxH)
                     texture.layoutParams = texture.layoutParams.also { it.width = nw; it.height = nh }
+                    texture.requestLayout()
+                    view.requestLayout()
                     wm.updateViewLayout(view, params)
                     true
                 }
