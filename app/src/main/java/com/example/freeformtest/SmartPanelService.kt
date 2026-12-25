@@ -75,7 +75,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
                         lp.y = (startY + dy.toInt()).coerceIn(0, screenH() - dp(110))
                         wm.updateViewLayout(v, lp)
                     }
-                    if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14)).toFloat() else (dp(250) + dx).coerceAtLeast(-dp(14)).toFloat()
+if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14).toFloat()) else (dp(250) + dx).coerceAtLeast(-dp(14).toFloat())
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> when {
                     mode == 2 -> prefs().edit().putFloat("handle_y", lp.y / screenH().toFloat()).apply()
