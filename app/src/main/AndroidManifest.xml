@@ -22,6 +22,10 @@
         <activity android:name=".PickerActivity" android:exported="false" android:taskAffinity=""
             android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <service android:name=".SmartPanelService" android:exported="false"/>
+        <service android:name=".RecorderService" android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
+        <activity android:name=".RecordPermissionActivity" android:exported="false" android:taskAffinity=""
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
