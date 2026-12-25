@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/glass"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <ImageView android:id="@+id/thumb" android:layout_width="104dp" android:layout_height="232dp"
+        android:scaleType="fitCenter" />
+
+    <LinearLayout android:layout_width="104dp" android:layout_height="36dp">
+        <TextView android:id="@+id/btnShare" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center" android:text="Bagikan"
+            android:textColor="#FFFFFF" android:textSize="12sp" />
+        <TextView android:id="@+id/btnDelete" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center" android:text="Hapus"
+            android:textColor="#FF6B7A" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>
