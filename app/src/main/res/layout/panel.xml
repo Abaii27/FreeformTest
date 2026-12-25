@@ -69,6 +69,20 @@
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="7dp" android:maxLines="1" android:text="Rekam layar" android:textSize="12sp" />
         </LinearLayout>
+        <LinearLayout android:id="@+id/btnRecPause" android:layout_width="match_parent" android:layout_height="34dp"
+            android:layout_marginTop="1.5dp" android:layout_marginBottom="1.5dp" android:gravity="center_vertical"
+            android:paddingStart="9dp" android:paddingEnd="9dp" android:visibility="gone">
+            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_bar_record" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="7dp" android:maxLines="1" android:text="Jeda rekam" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/btnCapsule" android:layout_width="match_parent" android:layout_height="34dp"
+            android:layout_marginTop="1.5dp" android:layout_marginBottom="1.5dp" android:gravity="center_vertical"
+            android:paddingStart="9dp" android:paddingEnd="9dp" android:visibility="gone">
+            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_bar_float" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="7dp" android:maxLines="1" android:text="Kapsul timer" android:textSize="12sp" />
+        </LinearLayout>
         <LinearLayout android:id="@+id/btnShot" android:layout_width="match_parent" android:layout_height="34dp"
             android:layout_marginTop="1.5dp" android:layout_marginBottom="1.5dp" android:gravity="center_vertical"
             android:paddingStart="9dp" android:paddingEnd="9dp">
