@@ -32,3 +32,4 @@ class SwipeLayout(c: Context, a: AttributeSet?) : LinearLayout(c, a) {
         }
         return true
     }
+}
