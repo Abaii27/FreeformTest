@@ -72,6 +72,7 @@ class MainActivity : Activity() {
         }
 
         row(R.id.rowSlot) { chooseSlot() }
+        row(R.id.rowMascot) { prefs().edit().putBoolean("mascot", !prefs().getBoolean("mascot", true)).apply() }
         slider(R.id.seekLen, R.id.valLen, "handle_len", handleLength(), SmartPanelService.ACTION_APPLY)
         slider(R.id.seekThick, R.id.valThick, "handle_thick", handleThickness(), SmartPanelService.ACTION_APPLY)
         // lebar panel: dilepas -> panel ditampilkan sebagai pratinjau
@@ -185,6 +186,7 @@ class MainActivity : Activity() {
         toggle(R.id.swPanel, enabled)
         toggle(R.id.swGlass, !prefs().getBoolean("light", true))
         badge(enabled)
+        toggle(R.id.swMascot, prefs().getBoolean("mascot", true))
         findViewById<TextView>(R.id.valSlot).text = SLOT_NAMES[prefs().getInt("slot", 0).coerceIn(0, SLOT_NAMES.size - 1)]
         status(R.id.dotOverlay, R.id.stateOverlay, Settings.canDrawOverlays(this))
         status(R.id.dotShizuku, R.id.stateShizuku, Shell.ready())

@@ -314,9 +314,12 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             }
             true
         }
+        attachMascot(r, p)
+
         val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
         if (blur) lp.blurBehindRadius = 80
 p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
+        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         wm.addView(r, lp)
         root = r
         handle?.alpha = 0f
@@ -453,6 +456,47 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val wasOpen = subs.any { it.visibility == View.VISIBLE }
         subs.forEach { hideSub(it) }
         return wasOpen
+    }
+
+    private var mascot: ChibiMascotView? = null
+
+    /**
+     * Pasang maskot di atas panel. Skala SVG mengikuti lebar kartu jam (270 satuan),
+     * dan posisinya ikut bergerak bersama panel. Panel di tepi kanan: dicerminkan.
+     */
+    private fun attachMascot(r: FrameLayout, p: View) {
+        if (!prefs().getBoolean("mascot", true)) return
+        val view = mascot ?: runCatching { ChibiMascotView(this) }.getOrNull() ?: return
+        mascot = view
+        (view.parent as? ViewGroup)?.removeView(view)
+
+        val bubble = r.findViewById<View>(R.id.bubbleClock)
+        val tab = r.findViewById<View>(R.id.btnMascot)
+        val mirrored = !isLeft()
+        val cardWidth = dp(panelWidth()) - dp(12)
+        val unit = cardWidth / 270f
+        // rasio kartu 3:1 seperti di pratinjau
+        bubble.layoutParams.height = cardWidth / 3
+
+        tab.visibility = View.VISIBLE
+        tab.scaleX = if (mirrored) -1f else 1f
+        tab.setOnClickListener { view.toggle() }
+        view.scaleX = if (mirrored) -1f else 1f
+        r.addView(view, FrameLayout.LayoutParams(
+            (376 * unit).toInt(), (260 * unit).toInt(), Gravity.TOP or Gravity.LEFT
+        ))
+
+        r.viewTreeObserver.addOnPreDrawListener {
+            val top = p.top + p.translationY + bubble.top
+            view.translationX = p.translationX +
+                if (mirrored) p.left + bubble.right - 364 * unit else p.left + bubble.left - 12 * unit
+            view.translationY = top - 110 * unit
+            tab.translationX = p.translationX + if (mirrored) p.left - dp(30) else p.right
+            tab.translationY = top + bubble.height
+            view.alpha = p.alpha
+            tab.alpha = p.alpha
+            true
+        }
     }
 
     /** Area opsional di bawah jam, dipilih di halaman pengaturan. */
@@ -706,6 +750,8 @@ private fun toggleScreenRecord() {
         virtualWindow.destroy()
         main.removeCallbacksAndMessages(null)
         removeDock()
+        mascot?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
+        mascot = null
         picker.close()
         preview.close()
         root?.let { runCatching { wm.removeView(it) } }
