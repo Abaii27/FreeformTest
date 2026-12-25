@@ -2,6 +2,10 @@ package com.example.freeformtest
 
 import android.animation.ValueAnimator
 import android.app.*
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -219,26 +223,31 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         if (isLeft()) { plp.marginStart = dp(0); plp.marginEnd = 0 } else { plp.marginEnd = dp(0); plp.marginStart = 0 }
         plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.14f).toInt() else dp(8)
         p.layoutParams = plp
-        r.findViewById<TextView>(R.id.title).setTextColor(fg)
+        // header: jam, suhu, baterai
+        for (id in intArrayOf(R.id.clock, R.id.date, R.id.txtTemp, R.id.txtBattery))
+            r.findViewById<TextView>(id).setTextColor(fg)
+        for (id in intArrayOf(R.id.cardClock, R.id.cardStats, R.id.bottomBar))
+            r.findViewById<View>(id).background = box(18, rim and 0x66FFFFFF, chip)
+        watchBattery(r)
         r.findViewById<View>(R.id.line).setBackgroundColor(rim and 0x80FFFFFF.toInt())
         val grid = r.findViewById<GridLayout>(R.id.grid)
         fillGrid(grid, fg)
         // batasi tinggi daftar; sisanya bisa di-scroll
         grid.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        val maxList = (screenH() * if (portrait) 0.4f else 0.35f).toInt()
+        // sisakan ruang untuk header dan bar bawah supaya keduanya selalu terlihat
+        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(230))
+            .coerceAtLeast(dp(84))
         val scroll = r.findViewById<ScrollView>(R.id.scroll)
         scroll.layoutParams = scroll.layoutParams.also { it.height = minOf(grid.measuredHeight, maxList) }
 
-        val floating = r.findViewById<LinearLayout>(R.id.btnFloat)
-        fun style(v: LinearLayout, on: Boolean) {
-            val c = if (on) -1 else fg
+        fun style(v: ImageView, on: Boolean) {
+            v.imageTintList = ColorStateList.valueOf(if (on) -1 else fg)
             v.background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF),
-                box(18, rim, if (on) 0xD95B7CFF.toInt() else chip), null)
-            (v.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(c)
-            (v.getChildAt(1) as TextView).setTextColor(c)
+                box(14, 0, if (on) 0xD95B7CFF.toInt() else 0), box(14, 0, -1))
             press(v)
         }
+        val floating = r.findViewById<ImageView>(R.id.btnFloat)
         style(floating, prefs().getBoolean("float", true))
         floating.setOnClickListener {
             val on = !prefs().getBoolean("float", true)
@@ -246,12 +255,12 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             style(floating, on)
             toast("Floating window " + if (on) "aktif" else "mati")
         }
-val shot = r.findViewById<LinearLayout>(R.id.btnShot)
+        val shot = r.findViewById<ImageView>(R.id.btnShot)
         style(shot, false); shot.setOnClickListener { screenshot() }
-        val record = r.findViewById<LinearLayout>(R.id.btnRecord)
+        val record = r.findViewById<ImageView>(R.id.btnRecord)
         style(record, RecorderService.recording); record.setOnClickListener { toggleScreenRecord() }
-        val close = r.findViewById<LinearLayout>(R.id.btnClose)
-        style(close, false); close.setOnClickListener { hidePanel() }
+        val edit = r.findViewById<ImageView>(R.id.btnEdit)
+        style(edit, false); edit.setOnClickListener { hidePanel(); picker.show() }
         r.setOnClickListener { hidePanel() }
         val drag = r.findViewById<View>(R.id.btnDragPanel)
         var downX = 0f; var downY = 0f; var docking = false
@@ -315,36 +324,46 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     }
 
     private fun press(v: View) = v.setOnTouchListener { view, e ->
-        val s = if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE) 0.86f else 1f
+        val down = e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE
+        val s = if (down) 0.9f else 1f
         view.animate().scaleX(s).scaleY(s).setDuration(130).start()
         false
     }
 
+    /** Suhu dan baterai; receiver hanya aktif selama panel ada di layar. */
+    private fun watchBattery(panelRoot: View) {
+        val temp = panelRoot.findViewById<TextView>(R.id.txtTemp)
+        val level = panelRoot.findViewById<TextView>(R.id.txtBattery)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val value = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                val tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+                if (value >= 0 && scale > 0) level.text = "Baterai ${value * 100 / scale}%"
+                if (tenths != Int.MIN_VALUE) temp.text = "%.1f°C".format(tenths / 10f)
+            }
+        }
+        panelRoot.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            }
+            override fun onViewDetachedFromWindow(v: View) {
+                runCatching { unregisterReceiver(receiver) }
+            }
+        })
+    }
+
     private fun fillGrid(grid: GridLayout, fg: Int) {
-        val apps = panelApps()
-        for (i in 0..apps.size) {
+        for (pkg in panelApps()) {
+            val info = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: continue
             val item = LayoutInflater.from(this).inflate(R.layout.item_app, grid, false)
             val icon = item.findViewById<ImageView>(R.id.icon)
             val label = item.findViewById<TextView>(R.id.label)
-            val pkg = apps.getOrNull(i)
-            val info = pkg?.let { runCatching { packageManager.getApplicationInfo(it, 0) }.getOrNull() }
             label.setTextColor(fg)
-            if (info != null) {
-                label.text = packageManager.getApplicationLabel(info)
-                icon.setImageDrawable(packageManager.getApplicationIcon(info))
-                icon.setPadding(dp(4), dp(4), dp(4), dp(4))
-            } else {
-                label.text = "Edit"
-                icon.setImageResource(R.drawable.ic_add)
-                icon.background = box(18, 0x59FFFFFF, 0xFF8A63FF.toInt())
-            }
+            label.text = packageManager.getApplicationLabel(info)
+            icon.setImageDrawable(packageManager.getApplicationIcon(info))
             press(icon)
-            icon.setOnClickListener {
-                if (pkg == null) {
-                    hidePanel()
-                    picker.show()
-                } else main.postDelayed({ hidePanel(); launchApp(pkg) }, 180)
-            }
+            icon.setOnClickListener { main.postDelayed({ hidePanel(); launchApp(pkg) }, 180) }
             grid.addView(item)
         }
     }
