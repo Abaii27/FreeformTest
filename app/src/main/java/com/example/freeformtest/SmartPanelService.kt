@@ -71,7 +71,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
 
     private fun addHandle() {
         val v = LayoutInflater.from(this).inflate(R.layout.handle, FrameLayout(this), false)
-val lp = params(dp(16), dp(80)).apply {
+val lp = params(dp(26), dp(96)).apply {
             gravity = Gravity.TOP or if (isLeft()) Gravity.START else Gravity.END
             y = (screenH() * prefs().getFloat("handle_y", 0.35f)).toInt()
         }
@@ -80,49 +80,64 @@ val lp = params(dp(16), dp(80)).apply {
             view.systemGestureExclusionRects = listOf(Rect(0, 0, view.width, view.height))
         }
         placeCapsule(v, isLeft())
+        val grip = (v as FrameLayout).getChildAt(0)
         var x0 = 0f; var y0 = 0f; var startY = 0
-        var mode = 0 // 1 tarik buka, 2 geser naik-turun, 3 pindah bebas
+        var side = false
+        var mode = 0 // 0 belum tahu, 1 tarik buka panel, 2 pindahkan pegangan
         val slop = ViewConfiguration.get(this).scaledTouchSlop
+        fun startMove() {
+            mode = 2
+            side = isLeft()
+            grip.animate().scaleX(1.8f).scaleY(1.15f).setDuration(120).start()
+        }
         val longPress = Runnable {
             if (mode == 0 && v.isAttachedToWindow) {
-                mode = 3
                 v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                v.alpha = 0f
-                dockStart(x0, y0)
+                startMove()
             }
         }
         v.setOnTouchListener { _, e ->
             val dx = e.rawX - x0; val dy = e.rawY - y0
-            val maxY = screenH() - dp(80)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     x0 = e.rawX; y0 = e.rawY; startY = lp.y; mode = 0
-                    main.postDelayed(longPress, 300)
+                    main.postDelayed(longPress, 250)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (mode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
                         main.removeCallbacks(longPress)
-                        mode = if (abs(dy) > abs(dx)) 2 else 1
-                        if (mode == 1) showPanel()
+                        // buka panel hanya kalau jelas ditarik ke tengah layar
+                        val inward = if (isLeft()) dx else -dx
+                        if (inward > abs(dy) * 1.2f) {
+                            mode = 1
+                            showPanel()
+                        } else startMove()
                     }
+                    if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14).toFloat()) else (dp(250) + dx).coerceAtLeast(-dp(14).toFloat())
                     if (mode == 2) {
-                        lp.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                        // selalu menempel di tepi; sisi mengikuti posisi jari
+                        val left = e.rawX < resources.displayMetrics.widthPixels / 2
+                        lp.gravity = Gravity.TOP or if (left) Gravity.LEFT else Gravity.RIGHT
+                        lp.x = 0
+                        lp.y = (startY + dy.toInt()).coerceIn(0, screenH() - dp(96))
+                        if (left != side) {
+                            side = left
+                            placeCapsule(v, left)
+                        }
                         wm.updateViewLayout(v, lp)
                     }
-                    if (mode == 3) dockMove(e.rawX, e.rawY)
-                    if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14).toFloat()) else (dp(250) + dx).coerceAtLeast(-dp(14).toFloat())
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     main.removeCallbacks(longPress)
                     val up = e.actionMasked == MotionEvent.ACTION_UP
                     when (mode) {
+                        0 -> if (up) { showPanel(); settle() }
                         1 -> if (up && (if (isLeft()) dx > dp(50) else dx < -dp(50))) settle() else hidePanel()
-                        2 -> prefs().edit().putFloat("handle_y", lp.y / screenH().toFloat()).apply()
-                        3 -> {
-                            v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-                            dockEnd(e.rawX, e.rawY)
+                        2 -> {
+                            grip.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+                            prefs().edit().putBoolean("panel_left", side)
+                                .putFloat("handle_y", lp.y / screenH().toFloat()).apply()
                         }
-                        else -> if (up) { showPanel(); settle() }
                     }
                 }
             }
@@ -183,7 +198,7 @@ val lp = params(dp(16), dp(80)).apply {
             val lp = handleLp ?: return@postDelayed
             lp.gravity = Gravity.TOP or if (left) Gravity.LEFT else Gravity.RIGHT
             lp.x = 0
-            lp.y = (targetY.toInt() + dp(12)).coerceIn(0, screenH() - dp(80))
+            lp.y = (targetY.toInt() + dp(12)).coerceIn(0, screenH() - dp(96))
             placeCapsule(v, left)
             wm.updateViewLayout(v, lp)
             v.animate().alpha(1f).setDuration(150).start()
@@ -231,6 +246,11 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             popIn(bubble, i)
             bouncy(bubble)
         }
+        for (id in intArrayOf(R.id.txtTemp, R.id.txtBattery)) {
+            val stat = r.findViewById<TextView>(id)
+            stat.setBackgroundResource(R.drawable.stat_pill)
+            stat.setTextColor(0xFF0B1F17.toInt())
+        }
         watchBattery(r)
         val grid = r.findViewById<GridLayout>(R.id.grid)
         fillGrid(grid, fg)
@@ -238,7 +258,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         grid.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // sisakan ruang untuk header dan bar bawah supaya keduanya selalu terlihat
-        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(200))
+        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(170))
             .coerceAtLeast(dp(84))
         val scroll = r.findViewById<ScrollView>(R.id.scroll)
         scroll.layoutParams = scroll.layoutParams.also { it.height = minOf(grid.measuredHeight, maxList) }
@@ -281,7 +301,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             true
         }
         val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
-        if (blur) lp.blurBehindRadius = 52
+        if (blur) lp.blurBehindRadius = 80
 p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
         wm.addView(r, lp)
         root = r
@@ -394,7 +414,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         sub.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val lp = sub.layoutParams as FrameLayout.LayoutParams
         lp.gravity = Gravity.TOP or if (isLeft()) Gravity.LEFT else Gravity.RIGHT
-        val beside = panel.width + dp(8)
+        val beside = panel.width + dp(6)
         lp.leftMargin = if (isLeft()) beside else 0
         lp.rightMargin = if (isLeft()) 0 else beside
         lp.topMargin = (panel.top + bar.bottom - sub.measuredHeight).coerceAtLeast(dp(8))
@@ -419,6 +439,28 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val wasOpen = subs.any { it.visibility == View.VISIBLE }
         subs.forEach { hideSub(it) }
         return wasOpen
+    }
+
+    /** Ditekan/ditahan: ikon mengecil dan gelembung kaca mengembang; dilepas: memantul. */
+    private fun glassPress(item: View, icon: View, bubble: View) = item.setOnTouchListener { _, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                icon.animate().scaleX(0.86f).scaleY(0.86f).setInterpolator(DecelerateInterpolator())
+                    .setDuration(110).start()
+                bubble.alpha = 0f
+                bubble.scaleX = 0.7f
+                bubble.scaleY = 0.7f
+                bubble.animate().alpha(1f).scaleX(1.12f).scaleY(1.12f)
+                    .setInterpolator(OvershootInterpolator(2f)).setDuration(220).start()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                icon.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(4f))
+                    .setDuration(320).start()
+                bubble.animate().alpha(0f).scaleX(1.3f).scaleY(1.3f)
+                    .setInterpolator(DecelerateInterpolator()).setDuration(260).start()
+            }
+        }
+        false
     }
 
     /** Suhu dan baterai; receiver hanya aktif selama panel ada di layar. */
@@ -453,8 +495,8 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             label.setTextColor(fg)
             label.text = packageManager.getApplicationLabel(info)
             icon.setImageDrawable(packageManager.getApplicationIcon(info))
-            press(icon)
-            icon.setOnClickListener { main.postDelayed({ hidePanel(); launchApp(pkg) }, 180) }
+            glassPress(item, icon, item.findViewById(R.id.bubble))
+            item.setOnClickListener { main.postDelayed({ hidePanel(); launchApp(pkg) }, 180) }
             grid.addView(item)
         }
     }

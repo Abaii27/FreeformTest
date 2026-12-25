@@ -107,12 +107,13 @@ class ScreenshotPreview(private val context: Context) {
                             mover.to(out, startY + dy, 16f)
                             main.postDelayed({ if (root === view) close() }, 220)
                         }
-                        else -> main.postDelayed(autoClose, 6000)
+                        else -> main.postDelayed(autoClose, 3500)
                     }
                 }
             }
             true
         }
+        view.findViewById<TextView>(R.id.btnClosePreview).setOnClickListener { close() }
         view.findViewById<TextView>(R.id.btnShare).setOnClickListener { open(Intent.ACTION_SEND) }
         view.findViewById<TextView>(R.id.btnDelete).setOnClickListener {
             val target = uri
@@ -131,7 +132,7 @@ class ScreenshotPreview(private val context: Context) {
         view.scaleX = 1.15f
         view.scaleY = 1.15f
         view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
-        main.postDelayed(autoClose, 6000)
+        main.postDelayed(autoClose, 3500)
     }
 
     private fun open(action: String) {
