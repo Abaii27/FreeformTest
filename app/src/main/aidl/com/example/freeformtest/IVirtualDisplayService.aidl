@@ -13,4 +13,5 @@ interface IVirtualDisplayService {
     oneway void sendBack(int displayId) = 4;
     void releaseDisplay(int displayId) = 5;
     String lastError() = 6;
+    boolean hasVisibleApp(int displayId) = 7;
 }
