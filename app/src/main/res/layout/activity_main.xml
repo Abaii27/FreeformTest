@@ -41,7 +41,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
                 <TextView  android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/ui_text" android:text="Kaca gelap" android:fontFamily="sans-serif-medium" />
-                <TextView android:id="@+id/descGlass" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Matikan untuk panel terang" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/descGlass" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/ui_sub" android:text="Matikan untuk panel hijau mint" android:maxLines="1" android:ellipsize="end" />
             </LinearLayout>
             <Switch android:id="@+id/swGlass" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:clickable="false" android:focusable="false" android:showText="false" android:splitTrack="false"
