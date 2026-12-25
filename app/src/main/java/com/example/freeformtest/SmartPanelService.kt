@@ -26,10 +26,10 @@ class SmartPanelService : Service() {
     private var root: FrameLayout? = null
     private val spring = PathInterpolator(0.34f, 1.5f, 0.5f, 1f)
     private val virtualWindow by lazy { VirtualWindow(this) }
-private var isRecording = false
-    private var recordPath = ""
 private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onBind(i: Intent?): IBinder? = null
+
+    companion object { const val ACTION_SHOW = "show" }
 
     override fun onCreate() {
         super.onCreate()
@@ -44,6 +44,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         if (handle == null) addHandle()
+        if (i?.action == ACTION_SHOW) { showPanel(); settle() }
         return START_STICKY
     }
 
@@ -200,19 +201,26 @@ light -> 0xFAFFFFFFL to 0xF0E9ECF8L
             else -> 0xF2514A7CL to 0xEE1F1A45L
         }
         val p = r.findViewById<SwipeLayout>(R.id.panel)
-        p.background = box(28, rim, *intArrayOf(g1.toInt(), g2.toInt(), g2.toInt(), g1.toInt()))
+        if (light) p.background = box(24, rim, *intArrayOf(g1.toInt(), g2.toInt(), g2.toInt(), g1.toInt()))
+        else p.setBackgroundResource(if (blur) R.drawable.glass else R.drawable.glass_solid)
         p.elevation = dp(12).toFloat()
         p.onClose = { hidePanel() }
         p.isClickable = true
 val plp = p.layoutParams as FrameLayout.LayoutParams
         plp.gravity = (if (isLeft()) Gravity.START else Gravity.END) or Gravity.TOP
         if (isLeft()) { plp.marginStart = dp(0); plp.marginEnd = 0 } else { plp.marginEnd = dp(0); plp.marginStart = 0 }
-        plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.2f).toInt() else dp(8)
+        plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.14f).toInt() else dp(8)
         p.layoutParams = plp
         r.findViewById<TextView>(R.id.title).setTextColor(fg)
-        r.findViewById<TextView>(R.id.subtitle).setTextColor(fg)
         r.findViewById<View>(R.id.line).setBackgroundColor(rim and 0x80FFFFFF.toInt())
-        fillGrid(r.findViewById(R.id.grid), fg)
+        val grid = r.findViewById<GridLayout>(R.id.grid)
+        fillGrid(grid, fg)
+        // batasi tinggi daftar; sisanya bisa di-scroll
+        grid.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val maxList = (screenH() * if (portrait) 0.4f else 0.35f).toInt()
+        val scroll = r.findViewById<ScrollView>(R.id.scroll)
+        scroll.layoutParams = scroll.layoutParams.also { it.height = minOf(grid.measuredHeight, maxList) }
 
         val floating = r.findViewById<LinearLayout>(R.id.btnFloat)
         fun style(v: LinearLayout, on: Boolean) {
@@ -233,7 +241,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
 val shot = r.findViewById<LinearLayout>(R.id.btnShot)
         style(shot, false); shot.setOnClickListener { screenshot() }
         val record = r.findViewById<LinearLayout>(R.id.btnRecord)
-        style(record, isRecording); record.setOnClickListener { toggleScreenRecord() }
+        style(record, RecorderService.recording); record.setOnClickListener { toggleScreenRecord() }
         val close = r.findViewById<LinearLayout>(R.id.btnClose)
         style(close, false); close.setOnClickListener { hidePanel() }
         r.setOnClickListener { hidePanel() }
@@ -305,29 +313,26 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     }
 
     private fun fillGrid(grid: GridLayout, fg: Int) {
-        for (i in 0..SLOTS.size) {
+        val apps = panelApps()
+        for (i in 0..apps.size) {
             val item = LayoutInflater.from(this).inflate(R.layout.item_app, grid, false)
             val icon = item.findViewById<ImageView>(R.id.icon)
             val label = item.findViewById<TextView>(R.id.label)
-            val slot = SLOTS.getOrNull(i)
-            val pkg = if (slot != null) slotPackage(i) else null
-            val custom = if (slot != null && prefs().contains("pkg_$i"))
-                runCatching { packageManager.getApplicationInfo(pkg!!, 0) }.getOrNull() else null
+            val pkg = apps.getOrNull(i)
+            val info = pkg?.let { runCatching { packageManager.getApplicationInfo(it, 0) }.getOrNull() }
             label.setTextColor(fg)
-            if (custom != null) {
-                label.text = packageManager.getApplicationLabel(custom)
-                icon.setImageDrawable(packageManager.getApplicationIcon(custom))
-                icon.setPadding(dp(6), dp(6), dp(6), dp(6))
+            if (info != null) {
+                label.text = packageManager.getApplicationLabel(info)
+                icon.setImageDrawable(packageManager.getApplicationIcon(info))
+                icon.setPadding(dp(4), dp(4), dp(4), dp(4))
             } else {
-                label.text = slot?.name ?: "Tambah"
-                icon.setImageResource(slot?.icon ?: R.drawable.ic_add)
+                label.text = "Edit"
+                icon.setImageResource(R.drawable.ic_add)
+                icon.background = box(18, 0x59FFFFFF, 0xFF8A63FF.toInt())
             }
-            icon.background = box(18, 0, (slot?.color ?: 0xFF8A63FF).toInt())
-            icon.foreground = RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), null, box(18, 0, -1))
-            icon.clipToOutline = true
             press(icon)
             icon.setOnClickListener {
-                if (slot == null) {
+                if (pkg == null) {
                     hidePanel()
                     startActivity(Intent(this, PickerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } else main.postDelayed({ hidePanel(); launchApp(pkg) }, 180)
@@ -338,7 +343,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
 
     private fun launchApp(pkg: String?) {
         val intent = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
-        if (intent == null) { toast("Aplikasi belum dipilih. Ketuk Tambah."); return }
+        if (intent == null) { toast("Aplikasi tidak bisa dibuka"); return }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         if (!prefs().getBoolean("float", true)) {
@@ -383,36 +388,11 @@ private fun screenshot() {
     }
 private fun toggleScreenRecord() {
         hidePanel()
-        if (!Shell.ready()) {
-            toast("Rekam layar perlu Shizuku aktif")
-            return
-        }
-        if (!isRecording) {
-            isRecording = true
-            val dir = "/sdcard/Movies/ScreenRecords"
-            recordPath = "$dir/SmartPanel_${System.currentTimeMillis()}.mp4"
-            toast("Perekaman dimulai... Tekan lagi untuk stop")
-            Thread {
-                Shell.run("mkdir", "-p", dir)
-                Shell.run("screenrecord", "--time-limit", "180", recordPath)
-            }.start()
+        if (RecorderService.recording) {
+            startService(Intent(this, RecorderService::class.java).setAction(RecorderService.ACTION_STOP))
         } else {
-            isRecording = false
-            Thread {
-                Shell.run("pkill", "-2", "screenrecord")
-                Thread.sleep(600)
-                if (recordPath.isNotEmpty()) {
-                    android.media.MediaScannerConnection.scanFile(
-                        this,
-                        arrayOf(recordPath),
-                        arrayOf("video/mp4"),
-                        null
-                    )
-                }
-                main.post {
-                    toast("Rekaman tersimpan di Movies/ScreenRecords")
-                }
-            }.start()
+            startActivity(Intent(this, RecordPermissionActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
     private fun flash() {

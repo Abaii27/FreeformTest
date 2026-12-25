@@ -6,7 +6,6 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -34,7 +33,7 @@ class VirtualWindow(private val context: Context) {
 
     private val args = Shizuku.UserServiceArgs(
         ComponentName(context.packageName, VirtualDisplayService::class.java.name)
-    ).daemon(false).processNameSuffix("vd").version(3)
+    ).daemon(false).processNameSuffix("vd").version(4)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -94,13 +93,8 @@ class VirtualWindow(private val context: Context) {
         dpi = metrics.densityDpi * width / metrics.widthPixels
 
         val view = LayoutInflater.from(context).inflate(R.layout.virtual_window, FrameLayout(context), false)
-        view.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xF0353A5C.toInt(), 0xE6141628.toInt(), 0xF0262A45.toInt())
-        ).apply {
-            cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), 0x66FFFFFF)
-        }
+        val blurOk = wm.isCrossWindowBlurEnabled
+        view.setBackgroundResource(if (blurOk) R.drawable.glass else R.drawable.glass_solid)
         view.clipToOutline = true
 
         val params = WindowManager.LayoutParams(
@@ -114,6 +108,25 @@ class VirtualWindow(private val context: Context) {
             gravity = Gravity.TOP or Gravity.START
             x = (metrics.widthPixels - width) / 2
             y = dp(80)
+        }
+
+        // Blur di belakang jendela (berlaku untuk seluruh layar); tombol ◐ untuk mematikan
+        fun applyBlur(on: Boolean) {
+            if (on && blurOk) {
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                params.blurBehindRadius = 40
+            } else {
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                params.blurBehindRadius = 0
+            }
+        }
+        applyBlur(context.prefs().getBoolean("vw_blur", true))
+        view.findViewById<View>(R.id.btnBlur).setOnClickListener {
+            val on = !context.prefs().getBoolean("vw_blur", true)
+            context.prefs().edit().putBoolean("vw_blur", on).apply()
+            applyBlur(on)
+            wm.updateViewLayout(view, params)
+            if (!blurOk) Toast.makeText(context, "HP ini tidak mengaktifkan blur jendela", Toast.LENGTH_SHORT).show()
         }
 
         val pm = context.packageManager
@@ -174,7 +187,7 @@ class VirtualWindow(private val context: Context) {
         texture.layoutParams = texture.layoutParams.also { it.width = width; it.height = height }
 var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
         val minW = dp(160); val minH = dp(240)
-        val maxW = (context.resources.displayMetrics.widthPixels * 0.86f).toInt()
+        val maxW = (context.resources.displayMetrics.widthPixels * 0.96f).toInt()
         val maxH = (context.resources.displayMetrics.heightPixels * 0.85f).toInt()
         view.findViewById<View>(R.id.btnResize).setOnTouchListener { _, e ->
             when (e.actionMasked) {

@@ -26,22 +26,27 @@ object Shell {
     }.getOrDefault(false)
 }
 
-data class Slot(val name: String, val color: Long, val icon: Int, val defaults: List<String>)
+const val MAX_APPS = 20
 
-val SLOTS = listOf(
-    Slot("WhatsApp", 0xFF22C063, R.drawable.ic_wa, listOf("com.whatsapp", "com.whatsapp.w4b")),
-    Slot("Pengaturan", 0xFF6B7690, R.drawable.ic_set, listOf("com.android.settings")),
-    Slot("Kalkulator", 0xFFFF9430, R.drawable.ic_calc,
-        listOf("com.transsion.calculator", "com.google.android.calculator", "com.android.calculator2")),
-    Slot("Browser", 0xFF2F80FF, R.drawable.ic_web, listOf("com.android.chrome")),
-    Slot("Catatan", 0xFFE8B400, R.drawable.ic_note, listOf("com.transsion.notebook", "com.google.android.keep"))
+private val DEFAULT_APPS = listOf(
+    listOf("com.whatsapp", "com.whatsapp.w4b"),
+    listOf("com.android.settings"),
+    listOf("com.transsion.calculator", "com.google.android.calculator", "com.android.calculator2"),
+    listOf("com.android.chrome"),
+    listOf("com.transsion.notebook", "com.google.android.keep")
 )
 
-fun Context.slotPackage(i: Int): String? {
-    prefs().getString("pkg_$i", null)?.let { return it }
-    val list = SLOTS[i].defaults.toMutableList()
-    if (i == 3) packageManager.resolveActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")), PackageManager.MATCH_DEFAULT_ONLY
-    )?.activityInfo?.packageName?.let { list.add(0, it) }
-    return list.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+private fun Context.installed(pkg: String) = packageManager.getLaunchIntentForPackage(pkg) != null
+
+/** Aplikasi di panel, berurutan. Pertama kali: ambil dari slot lama atau bawaan. */
+fun Context.panelApps(): List<String> {
+    val saved = prefs().getString("apps", null)
+    if (saved != null) return saved.split("\n").filter { it.isNotEmpty() && installed(it) }
+    return DEFAULT_APPS.mapIndexedNotNull { i, options ->
+        prefs().getString("pkg_$i", null) ?: options.firstOrNull { installed(it) }
+    }.distinct()
+}
+
+fun Context.savePanelApps(apps: List<String>) {
+    prefs().edit().putString("apps", apps.take(MAX_APPS).joinToString("\n")).apply()
 }
