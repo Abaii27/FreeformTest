@@ -221,6 +221,21 @@
                 android:clickable="false" android:focusable="false" android:showText="false" android:splitTrack="false"
                 android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
         </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1px" android:layout_marginStart="18dp" android:background="@color/ui_line" />
+        <LinearLayout android:id="@+id/rowPet" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="68dp" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="16dp"
+            android:clickable="true" android:focusable="true" android:foreground="?android:attr/selectableItemBackground">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="Mode Main (jalan-jalan)" android:textColor="@color/ui_text" android:textSize="15sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="Atau ketuk 2x tombol kepala maskot" android:textColor="@color/ui_sub" android:textSize="12sp" />
+            </LinearLayout>
+            <Switch android:id="@+id/swPet" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:clickable="false" android:focusable="false" android:showText="false" android:splitTrack="false"
+                android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
+        </LinearLayout>
     </LinearLayout>
   </LinearLayout>
 </ScrollView>
