@@ -24,7 +24,7 @@ class SmartPanelService : Service() {
     private val virtualWindow by lazy { VirtualWindow(this) }
 private var isRecording = false
     private var recordPath = ""
-
+private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -53,7 +53,7 @@ private var isRecording = false
     private fun addHandle() {
         val v = LayoutInflater.from(this).inflate(R.layout.handle, FrameLayout(this), false)
         val lp = params(dp(28), dp(110)).apply {
-            gravity = Gravity.TOP or Gravity.END
+            gravity = Gravity.TOP or if (isLeft()) Gravity.START else Gravity.END
             y = (screenH() * prefs().getFloat("handle_y", 0.35f)).toInt()
         }
         // Cegah gestur back merebut sentuhan di area pegangan
@@ -75,11 +75,11 @@ private var isRecording = false
                         lp.y = (startY + dy.toInt()).coerceIn(0, screenH() - dp(110))
                         wm.updateViewLayout(v, lp)
                     }
-                    if (mode == 1) panel()?.translationX = (dp(250) + dx).coerceAtLeast(-dp(14).toFloat())
+                    if (mode == 1) panel()?.translationX = if (isLeft()) (-dp(250) + dx).coerceAtMost(dp(14)).toFloat() else (dp(250) + dx).coerceAtLeast(-dp(14)).toFloat()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> when {
                     mode == 2 -> prefs().edit().putFloat("handle_y", lp.y / screenH().toFloat()).apply()
-                    mode == 1 -> if (dx < -dp(50) && e.actionMasked == MotionEvent.ACTION_UP) settle() else hidePanel()
+                    mode == 1 -> if ((if (isLeft()) dx > dp(50) else dx < -dp(50)) && e.actionMasked == MotionEvent.ACTION_UP) settle() else hidePanel()
                     e.actionMasked == MotionEvent.ACTION_UP -> { showPanel(); settle() }
                 }
             }
@@ -111,8 +111,11 @@ light -> 0xFAFFFFFFL to 0xF0E9ECF8L
         p.elevation = dp(12).toFloat()
         p.onClose = { hidePanel() }
         p.isClickable = true
-        (p.layoutParams as FrameLayout.LayoutParams).topMargin =
-            if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.2f).toInt() else dp(8)
+val plp = p.layoutParams as FrameLayout.LayoutParams
+        plp.gravity = (if (isLeft()) Gravity.START else Gravity.END) or Gravity.TOP
+        if (isLeft()) { plp.marginStart = dp(10); plp.marginEnd = 0 } else { plp.marginEnd = dp(10); plp.marginStart = 0 }
+        plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.2f).toInt() else dp(8)
+        p.layoutParams = plp
         r.findViewById<TextView>(R.id.title).setTextColor(fg)
         r.findViewById<TextView>(R.id.subtitle).setTextColor(fg)
         r.findViewById<View>(R.id.line).setBackgroundColor(rim and 0x80FFFFFF.toInt())
@@ -141,10 +144,31 @@ val shot = r.findViewById<LinearLayout>(R.id.btnShot)
         val close = r.findViewById<LinearLayout>(R.id.btnClose)
         style(close, false); close.setOnClickListener { hidePanel() }
         r.setOnClickListener { hidePanel() }
-
+val drag = r.findViewById<View>(R.id.btnDragPanel)
+        var dragX = 0f; var dragTx = 0f
+        drag.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { dragX = e.rawX; dragTx = p.translationX; true }
+                MotionEvent.ACTION_MOVE -> { p.translationX = dragTx + (e.rawX - dragX); true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val dx = e.rawX - dragX
+                    val goLeft = if (isLeft()) dx > -dp(60) else dx < -dp(60)
+                    if (goLeft != isLeft()) {
+                        prefs().edit().putBoolean("panel_left", goLeft).apply()
+                        hidePanel()
+                        handle?.let { runCatching { wm.removeView(it) }; handle = null }
+                        addHandle()
+                        main.postDelayed({ showPanel(); settle() }, 200)
+                        toast(if (goLeft) "Panel pindah ke kiri" else "Panel pindah ke kanan")
+                    } else settle()
+                    true
+                }
+                else -> false
+            }
+        }
         val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
         if (blur) lp.blurBehindRadius = 52
-        p.translationX = dp(250).toFloat()
+p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
         wm.addView(r, lp)
         root = r
         handle?.alpha = 0f
@@ -158,7 +182,7 @@ val shot = r.findViewById<LinearLayout>(R.id.btnShot)
         val r = root ?: return
         root = null
         handle?.alpha = 1f
-        r.findViewById<View>(R.id.panel).animate().translationX(dp(260).toFloat()).scaleX(0.9f).scaleY(1.04f)
+r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) else dp(260)).toFloat()).scaleX(0.9f).scaleY(1.04f)
             .setInterpolator(spring).setDuration(380).withEndAction { runCatching { wm.removeView(r) } }.start()
     }
 
