@@ -34,7 +34,7 @@ class VirtualWindow(private val context: Context) {
 
     private val args = Shizuku.UserServiceArgs(
         ComponentName(context.packageName, VirtualDisplayService::class.java.name)
-    ).daemon(false).processNameSuffix("vd").version(2)
+    ).daemon(false).processNameSuffix("vd").version(3)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -62,8 +62,15 @@ class VirtualWindow(private val context: Context) {
             startDisplay()
             return true
         }
-        return runCatching { Shizuku.bindUserService(args, connection); bound = true }
-            .onFailure { close() }.isSuccess
+        val opened = root
+        main.postDelayed({
+            if (root === opened && service == null) say(
+                "Service tidak tersambung setelah 10 detik.\nStop lalu Start Shizuku, kemudian coba lagi."
+            )
+        }, 10_000)
+        runCatching { Shizuku.bindUserService(args, connection); bound = true }
+            .onFailure { say("Gagal menyambung: ${it.message}") }
+        return true
     }
 
     private fun say(text: String) {
@@ -120,16 +127,35 @@ class VirtualWindow(private val context: Context) {
         status?.layoutParams = status?.layoutParams?.also { it.width = width }
         say("1/4 Menyambung ke Shizuku...")
 
+        val mover = WindowMover(wm, view, params)
         var startX = 0; var startY = 0; var touchX = 0f; var touchY = 0f
+        var lastX = 0f; var lastY = 0f; var lastT = 0L; var vx = 0f; var vy = 0f
+        fun limitX(value: Float) =
+            value.coerceIn(dp(48).toFloat() - view.width, (metrics.widthPixels - dp(48)).toFloat())
+        fun limitY(value: Float) = value.coerceIn(0f, (metrics.heightPixels - dp(48)).toFloat())
         view.findViewById<View>(R.id.titleBar).setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    mover.sync()
                     startX = params.x; startY = params.y; touchX = e.rawX; touchY = e.rawY
+                    lastX = e.rawX; lastY = e.rawY; lastT = e.eventTime; vx = 0f; vy = 0f
+                    view.animate().scaleX(0.94f).scaleY(0.94f).alpha(0.92f).setDuration(150).start()
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (e.rawX - touchX).toInt()
-                    params.y = (startY + (e.rawY - touchY).toInt()).coerceAtLeast(0)
-                    wm.updateViewLayout(view, params)
+                    val dt = (e.eventTime - lastT).coerceAtLeast(1L)
+                    vx = (e.rawX - lastX) / dt * 1000f
+                    vy = (e.rawY - lastY) / dt * 1000f
+                    lastX = e.rawX; lastY = e.rawY; lastT = e.eventTime
+                    mover.to(limitX(startX + e.rawX - touchX), limitY(startY + e.rawY - touchY))
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    // lemparan: meluncur sedikit sesuai kecepatan jari
+                    val fling = if (e.eventTime - lastT < 80) 0.1f else 0f
+                    mover.to(
+                        limitX(startX + e.rawX - touchX + vx * fling),
+                        limitY(startY + e.rawY - touchY + vy * fling), 14f
+                    )
+                    view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start()
                 }
             }
             true
@@ -210,7 +236,8 @@ var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
         val target = component ?: return
         if (displayId >= 0) return
         displayId = runCatching { svc.createDisplay(out, width, height, dpi) }.getOrDefault(-1)
-        if (displayId < 0) return say("Gagal membuat Virtual Display (langkah 3)")
+        if (displayId < 0) return say("Gagal membuat Virtual Display:\n" +
+            runCatching { svc.lastError() }.getOrDefault("tidak diketahui"))
         say("3/4 Display #$displayId dibuat, membuka aplikasi...")
         val id = displayId
         Thread {

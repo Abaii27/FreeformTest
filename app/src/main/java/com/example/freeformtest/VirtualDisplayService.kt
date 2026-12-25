@@ -20,24 +20,40 @@ import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /** Berjalan di proses Shizuku (UID 2000). Shizuku memanggil constructor(Context). */
-class VirtualDisplayService(private val base: Context) : IVirtualDisplayService.Stub() {
+class VirtualDisplayService : IVirtualDisplayService.Stub() {
+
+    private var error = ""
+    override fun lastError() = error
 
     private val thread = HandlerThread("vd-thread").apply { start() }
     private val handler = Handler(thread.looper)
     private val displays = HashMap<Int, VirtualDisplay>()
 
-    /** Identitas harus com.android.shell agar cocok dengan UID 2000. */
-    private val shellContext = object : ContextWrapper(base) {
-        override fun getPackageName() = "com.android.shell"
-        override fun getOpPackageName() = "com.android.shell"
-        override fun getAttributionSource(): AttributionSource =
-            AttributionSource.Builder(2000).setPackageName("com.android.shell").build()
+    /** Context dibuat saat dibutuhkan, supaya service tetap bisa tersambung kalau ini gagal. */
+    private val shellContext: Context by lazy {
+        val cls = Class.forName("android.app.ActivityThread")
+        var current = cls.getMethod("currentActivityThread").invoke(null)
+        if (current == null) {
+            val ctor = cls.getDeclaredConstructor()
+            ctor.isAccessible = true
+            current = ctor.newInstance()
+            cls.getDeclaredField("sCurrentActivityThread").apply { isAccessible = true }.set(null, current)
+            cls.getDeclaredField("mSystemThread").apply { isAccessible = true }.setBoolean(current, true)
+        }
+        val base = cls.getMethod("getSystemContext").invoke(current) as Context
+        // Identitas harus com.android.shell agar cocok dengan UID 2000
+        object : ContextWrapper(base) {
+            override fun getPackageName() = "com.android.shell"
+            override fun getOpPackageName() = "com.android.shell"
+            override fun getAttributionSource(): AttributionSource =
+                AttributionSource.Builder(2000).setPackageName("com.android.shell").build()
+        }
     }
 
     private fun <T> onThread(block: () -> T): T {
         val task = FutureTask(Callable { block() })
         handler.post(task)
-        return task.get(5, TimeUnit.SECONDS)
+        return task.get(10, TimeUnit.SECONDS)
     }
 
     override fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Int = try {
@@ -49,15 +65,19 @@ class VirtualDisplayService(private val base: Context) : IVirtualDisplayService.
             // DESTROY_CONTENT, TRUSTED, OWN_DISPLAY_GROUP, ALWAYS_UNLOCKED, TOUCH_FEEDBACK_DISABLED
             val flags = 1 or 2 or 8 or (1 shl 6) or (1 shl 7) or (1 shl 8) or
                 (1 shl 10) or (1 shl 11) or (1 shl 12) or (1 shl 13)
-            val vd = dm.createVirtualDisplay(
-                "SmartPanelVD", width, height, dpi, surface, flags, null, handler
-            ) ?: error("createVirtualDisplay mengembalikan null")
+            fun make(f: Int) =
+                dm.createVirtualDisplay("SmartPanelVD", width, height, dpi, surface, f, null, handler)
+            // kalau ROM menolak flag khusus, coba lagi dengan flag dasar
+            val vd = runCatching { make(flags) }.getOrNull() ?: make(1 or 2 or 8 or (1 shl 6))
+                ?: error("createVirtualDisplay mengembalikan null")
             val id = vd.display.displayId
             displays[id] = vd
             id
         }
     } catch (e: Exception) {
         Log.e(TAG, "createDisplay gagal", e)
+        val cause = generateSequence<Throwable>(e) { it.cause }.last()
+        error = "${cause.javaClass.simpleName}: ${cause.message}"
         -1
     }
 
