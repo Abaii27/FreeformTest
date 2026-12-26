@@ -26,7 +26,12 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /** Jam digital dot-matrix (angka 5x7 titik). */
-class DotClockView(context: Context, private val color: Int) : View(context) {
+class DotClockView(context: Context, color: Int) : View(context) {
+    var color = color
+        set(value) {
+            field = value
+            invalidate()
+        }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val format = SimpleDateFormat("HH:mm", Locale.US)
     private val glyphs = arrayOf(
@@ -72,7 +77,12 @@ class DotClockView(context: Context, private val color: Int) : View(context) {
 }
 
 /** Kartu musik: gelombang, prev/play/next, dan progress. */
-class MusicView(context: Context, private val color: Int) : View(context) {
+class MusicView(context: Context, color: Int) : View(context) {
+    var color = color
+        set(value) {
+            field = value
+            invalidate()
+        }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
@@ -120,7 +130,7 @@ class MusicView(context: Context, private val color: Int) : View(context) {
     override fun onDraw(canvas: Canvas) {
         refresh()
         val w = width.toFloat()
-        val dark = color == -1
+        val dark = android.graphics.Color.red(color) > 128
         val accent = if (dark) 0xFFFF9EA6.toInt() else 0xFF4F9C83.toInt()
         val card = if (dark) 0xE61E2433.toInt() else 0xB8FFFFFF.toInt()
         // gradasi aksen 24% menuju warna kartu
@@ -128,6 +138,11 @@ class MusicView(context: Context, private val color: Int) : View(context) {
         paint.shader = LinearGradient(0f, 0f, w * 0.6f, height * 1.4f, blend(accent, card, 0.24f), card, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(0f, 0f, w, height.toFloat(), 16 * d, 16 * d, paint)
         paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = d
+        paint.color = if (dark) 0x26FFFFFF else 0x99FFFFFF.toInt()
+        canvas.drawRoundRect(d / 2, d / 2, w - d / 2, height - d / 2, 16 * d, 16 * d, paint)
+        paint.style = Paint.Style.FILL
 
         paint.color = color
         paint.textSize = 9 * d
@@ -230,7 +245,12 @@ class MusicView(context: Context, private val color: Int) : View(context) {
 }
 
 /** Slider volume kapsul kaca; hanya tampil saat ada musik. */
-class VolumeView(context: Context, private val color: Int) : View(context) {
+class VolumeView(context: Context, color: Int) : View(context) {
+    var color = color
+        set(value) {
+            field = value
+            invalidate()
+        }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val d = resources.displayMetrics.density
@@ -261,7 +281,7 @@ class VolumeView(context: Context, private val color: Int) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
         val level = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume()
-        val dark = color == -1
+        val dark = android.graphics.Color.red(color) > 128
         paint.style = Paint.Style.FILL
 
         val left = w / 2 - 4 * d

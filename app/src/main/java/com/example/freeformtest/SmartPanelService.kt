@@ -435,6 +435,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         if (blur) lp.blurBehindRadius = blurRadius()
         applyGlass(p)
 p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
+        skin(r)
         lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         wm.addView(r, lp)
         root = r
@@ -761,6 +762,10 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val head = View(this)
         head.contentDescription = "Ganti tema terang atau gelap"
         head.setOnClickListener { swapTheme(p) }
+        view.elevation = dp(13).toFloat()
+        view.outlineProvider = null
+        head.elevation = dp(13).toFloat()
+        head.outlineProvider = null
         r.addView(view, FrameLayout.LayoutParams(card * 6 / 5, card, Gravity.TOP or Gravity.LEFT))
         r.addView(head, FrameLayout.LayoutParams(card / 3, card / 4, Gravity.TOP or Gravity.LEFT))
         r.viewTreeObserver.addOnPreDrawListener {
@@ -783,29 +788,86 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         prefs().edit().putBoolean("light", light).apply()
         sfx.play(!light)
 
-        root?.let { runCatching { wm.removeViewImmediate(it) } }
-        root = null
-        showPanel()
-        val r = root as? ViewGroup ?: return
-        val fresh = r.findViewById<View>(R.id.panel)
-        fresh.animate().cancel()
-        fresh.translationX = 0f
+        val r = root ?: return
         val cover = WaveCover(this, old)
+        // di atas panel, tetapi tetap di bawah maskot
+        cover.elevation = dp(12) + 0.5f
+        cover.outlineProvider = null
+        cover.translationX = p.left + p.translationX
+        cover.translationY = p.top + p.translationY
         r.addView(cover, FrameLayout.LayoutParams(old.width, old.height, Gravity.TOP or Gravity.LEFT))
-        cover.post {
-            cover.translationX = fresh.left.toFloat()
-            cover.translationY = fresh.top.toFloat()
-        }
+        skin(r)
+        buddy?.setTheme(!light)
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 850
+            duration = 700
+            interpolator = PathInterpolator(0.45f, 0f, 0.25f, 1f)
             addUpdateListener { cover.progress = it.animatedValue as Float }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     r.removeView(cover)
+                    old.recycle()
                 }
             })
             start()
         }
+    }
+
+    /** Semua warna bergantung tema diatur di sini, dipakai saat buka panel dan saat ganti tema. */
+    private fun skin(r: FrameLayout) {
+        val dark = !prefs().getBoolean("light", true)
+        val ink = (if (dark) 0xFFF2F4F8 else 0xFF1B1F2A).toInt()
+        val sub = (if (dark) 0xFFA5ABBD else 0xFF596074).toInt()
+        val density = resources.displayMetrics.density
+        fun glass(radius: Int, card: Boolean = false) = GlassDrawable(dark, dp(radius).toFloat(), density, card)
+        fun ripple(radius: Int) = RippleDrawable(ColorStateList.valueOf(0x33808080), glass(radius, true), null)
+        val tint = ColorStateList.valueOf(ink)
+
+        val p = r.findViewById<View>(R.id.panel)
+        p.background = glass(28)
+        p.elevation = dp(12).toFloat()
+        applyGlass(p)
+        for (id in intArrayOf(R.id.bubbleClock, R.id.slot)) {
+            val card = r.findViewById<View>(id)
+            card.background = glass(20, true)
+        }
+        r.findViewById<TextView>(R.id.date).setTextColor(sub)
+        r.findViewById<TextView>(R.id.slot).setTextColor(ink)
+
+        val grid = r.findViewById<ViewGroup>(R.id.grid)
+        for (i in 0 until grid.childCount) {
+            ((grid.getChildAt(i) as? ViewGroup)?.getChildAt(1) as? TextView)?.setTextColor(ink)
+        }
+        for (id in intArrayOf(R.id.btnTools, R.id.btnControl)) {
+            val button = r.findViewById<ImageView>(id)
+            button.imageTintList = tint
+            button.background = ripple(17)
+        }
+        for (id in intArrayOf(R.id.subTools, R.id.subControl)) {
+            val menu = r.findViewById<ViewGroup>(id)
+            menu.background = glass(22)
+            menu.elevation = dp(14).toFloat()
+            for (i in 0 until menu.childCount) {
+                val row = menu.getChildAt(i) as? ViewGroup ?: continue
+                row.background = ripple(16)
+                for (j in 0 until row.childCount) when (val child = row.getChildAt(j)) {
+                    is ImageView -> child.imageTintList = tint
+                    is TextView -> if (child.id != R.id.txtFloatState) child.setTextColor(ink)
+                }
+            }
+        }
+        fun widgets(v: View) {
+            when (v) {
+                is DotClockView -> v.color = ink
+                is MusicView -> v.color = ink
+                is VolumeView -> {
+                    v.color = ink
+                    v.background = glass(100)
+                }
+                is ViewGroup -> for (i in 0 until v.childCount) widgets(v.getChildAt(i))
+            }
+            if (v.tag == "grabpill") v.background = box(3, if (dark) 0x40FFFFFF else -1, ink)
+        }
+        widgets(r)
     }
 
     private fun blurStrength() = prefs().getInt("blur", 55)
@@ -813,7 +875,9 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
 
     /** Makin kuat blur, makin tembus kacanya. */
     private fun applyGlass(p: View) {
-        p.background?.mutate()?.alpha = (255 * (100 - blurStrength() * 0.55f) / 100).toInt()
+        val v = blurStrength()
+        (p.background as? GlassDrawable)?.opacity =
+            if (wm.isCrossWindowBlurEnabled) (95 - v * 0.55f) / 100f else (97 - v * 0.12f) / 100f
     }
 
     private fun setupBlurRows(r: FrameLayout) {
@@ -843,7 +907,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun addGrabBar(r: FrameLayout, p: View, drag: View, fg: Int) {
         val bar = FrameLayout(this)
-        bar.addView(View(this).apply { background = box(3, 0x99FFFFFF.toInt(), fg or 0xFF000000.toInt()) },
+        bar.addView(View(this).apply { tag = "grabpill"; background = box(3, 0x99FFFFFF.toInt(), fg or 0xFF000000.toInt()) },
             FrameLayout.LayoutParams(dp(32), dp(4), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
         bar.setOnTouchListener { _, e -> drag.dispatchTouchEvent(e) }
         bar.elevation = dp(16).toFloat()

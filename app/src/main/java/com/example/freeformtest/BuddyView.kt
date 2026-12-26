@@ -50,6 +50,12 @@ class BuddyView(context: Context, private var dark: Boolean, private var cardWid
     /** Turun bersembunyi di balik kartu jam. */
     fun hide() = js("buddy.show(false)")
 
+    /** Ganti tema tanpa memuat ulang maskot. */
+    fun setTheme(isDark: Boolean) {
+        dark = isDark
+        push()
+    }
+
     fun update(isDark: Boolean, width: Float) {
         dark = isDark
         cardWidthDp = width
