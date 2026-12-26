@@ -338,7 +338,12 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         val buddyOn = prefs().getBoolean("mascot", true) && !petWanted()
         val header = if (buddyOn) card * 76 / 196 else dp(22)
         r.findViewById<View>(R.id.btnDragPanel).layoutParams.height = header
-        r.findViewById<View>(R.id.bubbleClock).layoutParams.height = cardHeight
+        // ruang ekstra di atas angka supaya tangan maskot tidak menimpanya
+        val pawRoom = if (buddyOn) card * 18 / 196 else 0
+        r.findViewById<View>(R.id.bubbleClock).apply {
+            layoutParams.height = cardHeight + pawRoom
+            setPadding(0, pawRoom, 0, 0)
+        }
         listOf(R.id.bubbleClock, R.id.slot).forEachIndexed { i, id ->
             val bubble = r.findViewById<View>(id)
             bubble.background = box(18, rim, chip)
@@ -858,6 +863,10 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         holder.clipChildren = false
         val volume = VolumeView(this, fg)
         holder.addView(volume, FrameLayout.LayoutParams(-1, -1))
+        // kaca yang sama dengan panel, termasuk tingkat tembus dari slider Blur
+        volume.background = p.background?.constantState?.newDrawable()?.mutate()?.apply {
+            alpha = (255 * (100 - blurStrength() * 0.55f) / 100).toInt()
+        }
         val width = dp(30)
         val height = dp(184)
         r.addView(holder, 1, FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.LEFT))

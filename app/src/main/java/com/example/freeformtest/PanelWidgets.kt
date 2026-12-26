@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.Path
+import android.graphics.LinearGradient
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -117,45 +120,84 @@ class MusicView(context: Context, private val color: Int) : View(context) {
     override fun onDraw(canvas: Canvas) {
         refresh()
         val w = width.toFloat()
-        paint.color = color
-        paint.alpha = 30
+        val dark = color == -1
+        val accent = if (dark) 0xFFFF9EA6.toInt() else 0xFF4F9C83.toInt()
+        val card = if (dark) 0xE61E2433.toInt() else 0xB8FFFFFF.toInt()
+        // gradasi aksen 24% menuju warna kartu
+        paint.color = -1
+        paint.shader = LinearGradient(0f, 0f, w * 0.6f, height * 1.4f, blend(accent, card, 0.24f), card, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(0f, 0f, w, height.toFloat(), 16 * d, 16 * d, paint)
+        paint.shader = null
 
-        paint.alpha = 255
+        paint.color = color
         paint.textSize = 9 * d
         val title = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: if (allowed) "Tidak ada musik" else "Ketuk: izinkan info lagu"
         canvas.drawText(title, 0, paint.breakText(title, true, w - 16 * d, null), 8 * d, 14 * d, paint)
 
-        // gelombang di kiri
+        // kotak gelombang di kiri
+        paint.color = accent
+        paint.alpha = 56
+        canvas.drawRoundRect(7 * d, 22 * d, 34 * d, 48 * d, 9 * d, 9 * d, paint)
+        paint.color = accent
         val time = SystemClock.uptimeMillis() / 160.0
-        for (i in 0 until 5) {
+        for (i in 0 until 4) {
             val h = if (playing) (5 + 9 * abs(sin(time + i * 1.3))).toFloat() * d else 4 * d
-            val x = 9 * d + i * 5 * d
-            canvas.drawRoundRect(x, 34 * d - h / 2, x + 3 * d, 34 * d + h / 2, 2 * d, 2 * d, paint)
+            val x = 12 * d + i * 5 * d
+            canvas.drawRoundRect(x, 35 * d - h / 2, x + 2.5f * d, 35 * d + h / 2, 2 * d, 2 * d, paint)
         }
 
-        // kontrol di kanan
-        paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 13 * d
+        // kontrol: tombol tengah berlatar warna aksen
         val step = (w - 40 * d) / 3
-        listOf("⏮", if (playing) "⏸" else "▶", "⏭").forEachIndexed { i, icon ->
-            canvas.drawText(icon, 36 * d + step * (i + 0.5f), 39 * d, paint)
+        val cy = 35 * d
+        val middle = 36 * d + step * 1.5f
+        val half = minOf(18 * d, step / 2)
+        paint.color = accent
+        canvas.drawRoundRect(middle - half, cy - 12 * d, middle + half, cy + 12 * d, 9 * d, 9 * d, paint)
+        paint.color = -1
+        if (playing) {
+            canvas.drawRoundRect(middle - 4.5f * d, cy - 5 * d, middle - 1.5f * d, cy + 5 * d, d, d, paint)
+            canvas.drawRoundRect(middle + 1.5f * d, cy - 5 * d, middle + 4.5f * d, cy + 5 * d, d, d, paint)
+        } else {
+            triangle(canvas, middle - 3.5f * d, cy, 9 * d)
         }
-        paint.textAlign = Paint.Align.LEFT
+        paint.color = color
+        val previous = 36 * d + step * 0.5f
+        canvas.drawRect(previous - 5 * d, cy - 4.5f * d, previous - 3 * d, cy + 4.5f * d, paint)
+        triangle(canvas, previous + 4 * d, cy, -7 * d)
+        val next = 36 * d + step * 2.5f
+        triangle(canvas, next - 4 * d, cy, 7 * d)
+        canvas.drawRect(next + 3 * d, cy - 4.5f * d, next + 5 * d, cy + 4.5f * d, paint)
 
         val duration = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val state = controller?.playbackState
         if (duration > 0 && state != null) {
             val moved = if (playing) (SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed else 0f
             val part = ((state.position + moved) / duration).coerceIn(0f, 1f)
-            paint.alpha = 60
-            canvas.drawRoundRect(8 * d, 50 * d, w - 8 * d, 53 * d, 2 * d, 2 * d, paint)
-            paint.alpha = 255
-            canvas.drawRoundRect(8 * d, 50 * d, 8 * d + (w - 16 * d) * part, 53 * d, 2 * d, 2 * d, paint)
+            paint.color = color
+            paint.alpha = 40
+            canvas.drawRoundRect(8 * d, 53 * d, w - 8 * d, 56 * d, 2 * d, 2 * d, paint)
+            paint.color = accent
+            canvas.drawRoundRect(8 * d, 53 * d, 8 * d + (w - 16 * d) * part, 56 * d, 2 * d, 2 * d, paint)
         }
 
         if (playing) postInvalidateOnAnimation()
+    }
+
+    /** Segitiga play; lebar negatif menghadap ke kiri. */
+    private fun triangle(canvas: Canvas, x: Float, y: Float, width: Float) {
+        val path = Path()
+        path.moveTo(x, y - abs(width) * 0.6f)
+        path.lineTo(x + width, y)
+        path.lineTo(x, y + abs(width) * 0.6f)
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    private fun blend(top: Int, base: Int, amount: Float): Int {
+        fun mix(shift: Int) =
+            (((top ushr shift) and 255) * amount + ((base ushr shift) and 255) * (1 - amount)).toInt() shl shift
+        return mix(24) or mix(16) or mix(8) or mix(0)
     }
 
     private fun key(code: Int) {
@@ -220,14 +262,6 @@ class VolumeView(context: Context, private val color: Int) : View(context) {
         val h = height.toFloat()
         val level = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume()
         val dark = color == -1
-        // kapsul kaca
-        paint.style = Paint.Style.FILL
-        paint.color = if (dark) 0xCC141720.toInt() else 0xD9F4F7FB.toInt()
-        canvas.drawRoundRect(0f, 0f, w, h, w / 2, w / 2, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = d
-        paint.color = if (dark) 0x26FFFFFF else 0x99FFFFFF.toInt()
-        canvas.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, w / 2, w / 2, paint)
         paint.style = Paint.Style.FILL
 
         val left = w / 2 - 4 * d
