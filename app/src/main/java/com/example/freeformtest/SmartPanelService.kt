@@ -61,14 +61,27 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
         })
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("panel", "Smart Panel", NotificationManager.IMPORTANCE_MIN))
+        goForeground()
+    }
+
+    /** Notifikasi senyap prioritas rendah; dipanggil di onCreate dan onStartCommand. */
+    private fun goForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("panel_low", "Smart Panel", NotificationManager.IMPORTANCE_LOW).apply {
+                setShowBadge(false)
+            }
+        )
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        startForeground(1, Notification.Builder(this, "panel").setSmallIcon(R.drawable.ic_float)
-            .setContentTitle("Smart Panel aktif").setContentIntent(open).setOngoing(true).build())
+        startForeground(1, Notification.Builder(this, "panel_low").setSmallIcon(R.drawable.ic_float)
+            .setContentTitle("Smart Panel aktif").setContentIntent(open).setOngoing(true)
+            .setOnlyAlertOnce(true).build())
+        // channel lama (prioritas MIN) dibuang setelah tidak dipakai
+        runCatching { manager.deleteNotificationChannel("panel") }
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+        goForeground()
         if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         scheduleRestart(60_000)
         if (i?.action == BootReceiver.ACTION_RESTART) {
