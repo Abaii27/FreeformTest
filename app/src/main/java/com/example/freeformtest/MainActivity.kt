@@ -95,6 +95,7 @@ class MainActivity : Activity() {
             .put("shizuku", Shell.ready())
             .put("battery", getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
             .put("freeform", freeform)
+            .put("a11y", PanelAccessibilityService.isEnabled(this))
             .put("notif", getSystemService(NotificationManager::class.java).areNotificationsEnabled())
             .put("slot", SLOT_NAMES[p.getInt("slot", 0).coerceIn(0, SLOT_NAMES.size - 1)])
             .put("handle_len", handleLength())
@@ -143,6 +144,10 @@ class MainActivity : Activity() {
         when (key) {
             "overlay" -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, mine))
             "battery" -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, mine))
+            "a11y" -> {
+                toast("Pilih Penjaga handle Smart Panel, lalu aktifkan")
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
             "notif" -> startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             )
