@@ -43,14 +43,11 @@ function loop(t){
  paws.style.transform=`translate3d(${wx}px,${Math.max(0,1-peek)*8}px,0) scale(${size})`;
  contact.style.transform=`translate3d(${wx}px,0,0) scaleX(${size*(1+sq*2)})`;
  paws.style.opacity=contact.style.opacity=Math.max(0,Math.min(1,peek*2.5-1.2));
- // bagian di dalam SVG cukup 30x per detik: lebih ringan, tetap terlihat mulus
- if(++frame&1){
   const idle=1-Math.max(walk,amp,loudAmp);
   sway.forEach((n,i)=>n.style.rotate=`${Math.sin(s*2.1+i*.75)*6*idle+Math.sin(p+i*.8)*7*amp+Math.sin(step*.6+i*.8)*8*walk+Math.sin(s*40+i)*3*loudAmp}deg`);
   const ear=Math.sin(step)*7*walk;
   earL.forEach(n=>n.style.rotate=`${Math.sin(p)*6*amp-20*loudAmp+ear}deg`);earR.forEach(n=>n.style.rotate=`${-Math.sin(p)*6*amp+20*loudAmp+ear}deg`);
   feet.forEach(([l,r])=>{const y=Math.sin(step)*4*walk;l.style.translate=`0 ${-Math.max(0,y)}px`;r.style.translate=`0 ${-Math.max(0,-y)}px`});
- }
  // setelah sembunyi penuh, hentikan loop supaya tidak memakai baterai
  if(!shown&&Math.abs(peek)<.01&&Math.abs(peekV)<.05){raf=0;root.style.visibility='hidden';return}
  raf=requestAnimationFrame(loop);
