@@ -52,6 +52,7 @@ class DotClockView(context: Context, private val color: Int) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val text = format.format(Date())
+        paint.color = color
         // 4 angka x 5 kolom + titik dua 1 kolom + 4 sela
         val cell = minOf(width / 25f, height / 7f)
         var x = (width - cell * 25) / 2
@@ -60,16 +61,14 @@ class DotClockView(context: Context, private val color: Int) : View(context) {
             val columns = if (c == ':') 1 else 5
             for (row in 0 until 7) for (col in 0 until columns) {
                 val on = if (c == ':') row == 2 || row == 4 else glyphs[c - '0'][row * 5 + col] == '1'
-                paint.color = color
-                paint.alpha = if (on) 255 else 28
-                canvas.drawCircle(x + (col + 0.5f) * cell, top + (row + 0.5f) * cell, cell * 0.4f, paint)
+                if (on) canvas.drawCircle(x + (col + 0.5f) * cell, top + (row + 0.5f) * cell, cell * 0.4f, paint)
             }
             x += (columns + 1) * cell
         }
     }
 }
 
-/** Kartu musik: gelombang, prev/play/next, progress, dan volume vertikal saat musik diputar. */
+/** Kartu musik: gelombang, prev/play/next, dan progress. */
 class MusicView(context: Context, private val color: Int) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -78,7 +77,8 @@ class MusicView(context: Context, private val color: Int) : View(context) {
     private var allowed = false
     private var playing = false
     private var checkedAt = 0L
-    private var draggingVolume = false
+    /** Dipanggil setiap status putar diperiksa; dipakai untuk memunculkan slider volume. */
+    var onPlaying: (Boolean) -> Unit = {}
     private val d = resources.displayMetrics.density
     private val poll = object : Runnable {
         override fun run() {
@@ -110,20 +110,16 @@ class MusicView(context: Context, private val color: Int) : View(context) {
             ?: list?.firstOrNull()
         playing = if (controller != null) controller?.playbackState?.state == PlaybackState.STATE_PLAYING
             else audio.isMusicActive
+        val now2 = playing
+        post { onPlaying(now2) }
     }
-
-    private fun volume() = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() /
-        audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-
-    private val showVolume get() = playing || draggingVolume
-    private fun contentWidth() = width - if (showVolume) 18 * d else 0f
 
     override fun onDraw(canvas: Canvas) {
         refresh()
-        val w = contentWidth()
+        val w = width.toFloat()
         paint.color = color
         paint.alpha = 30
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 16 * d, 16 * d, paint)
+        canvas.drawRoundRect(0f, 0f, w, height.toFloat(), 16 * d, 16 * d, paint)
 
         paint.alpha = 255
         paint.textSize = 9 * d
@@ -159,22 +155,6 @@ class MusicView(context: Context, private val color: Int) : View(context) {
             canvas.drawRoundRect(8 * d, 50 * d, 8 * d + (w - 16 * d) * part, 53 * d, 2 * d, 2 * d, paint)
         }
 
-        if (showVolume) {
-            val level = volume()
-            val left = width - 14 * d
-            val top = 8 * d
-            val bottom = height - 8 * d
-            paint.alpha = 60
-            canvas.drawRoundRect(left, top, left + 7 * d, bottom, 4 * d, 4 * d, paint)
-            paint.alpha = 255
-            // kilau hangat saat volume 65% ke atas
-            if (level >= 0.65f) {
-                paint.color = 0xFFFF8A65.toInt()
-                paint.setShadowLayer((5 + 3 * abs(sin(time / 4))).toFloat() * d, 0f, 0f, paint.color)
-            }
-            canvas.drawRoundRect(left, bottom - (bottom - top) * level, left + 7 * d, bottom, 4 * d, 4 * d, paint)
-            paint.clearShadowLayer()
-        }
         if (playing) postInvalidateOnAnimation()
     }
 
@@ -187,21 +167,8 @@ class MusicView(context: Context, private val color: Int) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-            draggingVolume = showVolume && e.x > contentWidth() - 4 * d
-            // jangan sampai geser-tutup panel mengambil sentuhan volume
-            if (draggingVolume) parent.requestDisallowInterceptTouchEvent(true)
-        }
-        if (draggingVolume) {
-            val part = ((height - 8 * d - e.y) / (height - 16 * d)).coerceIn(0f, 1f)
-            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (part * max + 0.5f).toInt(), 0)
-            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
-                draggingVolume = false
-            }
-            invalidate()
-        } else if (e.actionMasked == MotionEvent.ACTION_UP) {
-            val step = (contentWidth() - 40 * d) / 3
+        if (e.actionMasked == MotionEvent.ACTION_UP) {
+            val step = (width - 40 * d) / 3
             if (e.y < 22 * d && !allowed) {
                 context.startActivity(
                     Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -216,6 +183,85 @@ class MusicView(context: Context, private val color: Int) : View(context) {
                 )
             }
         }
+        return true
+    }
+}
+
+/** Slider volume kapsul kaca; hanya tampil saat ada musik. */
+class VolumeView(context: Context, private val color: Int) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val d = resources.displayMetrics.density
+    private var dragging = false
+    private var wanted = false
+
+    init {
+        visibility = INVISIBLE
+        alpha = 0f
+    }
+
+    fun show(show: Boolean) {
+        val next = show || dragging
+        if (next == wanted) {
+            if (next) invalidate()
+            return
+        }
+        wanted = next
+        animate().cancel()
+        if (next) visibility = VISIBLE
+        animate().alpha(if (next) 1f else 0f).scaleY(if (next) 1f else 0.7f).setDuration(220)
+            .withEndAction { if (!wanted) visibility = INVISIBLE }.start()
+    }
+
+    private fun maxVolume() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val level = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume()
+        val dark = color == -1
+        // kapsul kaca
+        paint.style = Paint.Style.FILL
+        paint.color = if (dark) 0xCC141720.toInt() else 0xD9F4F7FB.toInt()
+        canvas.drawRoundRect(0f, 0f, w, h, w / 2, w / 2, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = d
+        paint.color = if (dark) 0x26FFFFFF else 0x99FFFFFF.toInt()
+        canvas.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, w / 2, w / 2, paint)
+        paint.style = Paint.Style.FILL
+
+        val left = w / 2 - 4 * d
+        val right = w / 2 + 4 * d
+        val top = 10 * d
+        val bottom = h - 24 * d
+        paint.color = color
+        paint.alpha = 45
+        canvas.drawRoundRect(left, top, right, bottom, 4 * d, 4 * d, paint)
+
+        // hangat saat volume 65% ke atas
+        val hot = level >= 0.65f
+        val fill = if (hot) 0xFFFF7A59.toInt() else if (dark) 0xFFFF9EA6.toInt() else 0xFF4F9C83.toInt()
+        val y = bottom - (bottom - top) * level
+        paint.color = fill
+        paint.setShadowLayer(5 * d, 0f, 0f, fill)
+        canvas.drawRoundRect(left, y, right, bottom, 4 * d, 4 * d, paint)
+        paint.clearShadowLayer()
+
+        paint.color = color
+        paint.textSize = 10 * d
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText((level * 100).toInt().toString(), w / 2, h - 9 * d, paint)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val top = 10 * d
+        val bottom = height - 24 * d
+        val part = ((bottom - e.y) / (bottom - top)).coerceIn(0f, 1f)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (part * maxVolume() + 0.5f).toInt(), 0)
+        dragging = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        scaleX = if (dragging) 1.1f else 1f
+        invalidate()
         return true
     }
 }

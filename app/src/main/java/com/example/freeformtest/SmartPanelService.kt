@@ -330,7 +330,15 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         p.layoutParams = plp
         for (id in intArrayOf(R.id.date, R.id.slot))
             r.findViewById<TextView>(id).setTextColor(fg)
-        r.findViewById<View>(R.id.grip).background = box(2, 0, fg and 0x66FFFFFF)
+        // hanya satu pegangan (dari addGrabBar), di tepi paling atas
+        r.findViewById<View>(R.id.grip).visibility = View.GONE
+        // ukuran mengikuti desain: kartu jam 196 x 84, ruang di atasnya 76
+        val card = dp(panelWidth()) - dp(12)
+        val cardHeight = card * 3 / 7
+        val buddyOn = prefs().getBoolean("mascot", true) && !petWanted()
+        val header = if (buddyOn) card * 76 / 196 else dp(22)
+        r.findViewById<View>(R.id.btnDragPanel).layoutParams.height = header
+        r.findViewById<View>(R.id.bubbleClock).layoutParams.height = cardHeight
         listOf(R.id.bubbleClock, R.id.slot).forEachIndexed { i, id ->
             val bubble = r.findViewById<View>(id)
             bubble.background = box(18, rim, chip)
@@ -344,11 +352,12 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         val clockBox = oldClock.parent as ViewGroup
         val at = clockBox.indexOfChild(oldClock)
         clockBox.removeView(oldClock)
-        clockBox.addView(DotClockView(this, fg), at, LinearLayout.LayoutParams(dp(92), dp(24)))
+        clockBox.addView(DotClockView(this, fg), at, LinearLayout.LayoutParams(card * 150 / 196, card * 42 / 196))
 
         val slotView = r.findViewById<View>(R.id.slot)
         val column = slotView.parent as ViewGroup
-        column.addView(MusicView(this, fg), column.indexOfChild(slotView) + 1,
+        val music = MusicView(this, fg)
+        column.addView(music, column.indexOfChild(slotView) + 1,
             LinearLayout.LayoutParams(-1, dp(62)).apply { topMargin = dp(4) })
         val grid = r.findViewById<GridLayout>(R.id.grid)
         fillGrid(r, grid, fg)
@@ -356,7 +365,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         grid.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // sisakan ruang untuk header dan bar bawah supaya keduanya selalu terlihat
-        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(236))
+        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(236) - (header - dp(22)) - (cardHeight - dp(44)))
             .coerceAtLeast(dp(84))
         val scroll = r.findViewById<ScrollView>(R.id.scroll)
         scroll.layoutParams = scroll.layoutParams.also { it.height = minOf(grid.measuredHeight, maxList) }
@@ -415,6 +424,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         }
         attachBuddy(r, p)
         addGrabBar(r, p, drag, fg)
+        attachVolume(r, p, music, fg)
 
         val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
         if (blur) lp.blurBehindRadius = blurRadius()
@@ -599,7 +609,8 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         sub.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val lp = sub.layoutParams as FrameLayout.LayoutParams
         lp.gravity = Gravity.TOP or if (isLeft()) Gravity.LEFT else Gravity.RIGHT
-        val beside = panel.width + dp(6)
+        // beri jalan untuk slider volume yang berada di samping panel
+        val beside = panel.width + dp(if (volumeShown(panel.rootView)) 45 else 6)
         lp.leftMargin = if (isLeft()) beside else 0
         lp.rightMargin = if (isLeft()) 0 else beside
         lp.topMargin = (panel.top + bar.bottom - sub.measuredHeight).coerceAtLeast(dp(8))
@@ -617,6 +628,10 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         sub.animate().alpha(0f).translationY(dp(10).toFloat()).setDuration(150)
             .withEndAction { sub.visibility = View.GONE }.start()
     }
+
+    private fun volumeShown(v: View): Boolean =
+        (v is VolumeView && v.visibility == View.VISIBLE) ||
+            (v is ViewGroup && (0 until v.childCount).any { volumeShown(v.getChildAt(it)) })
 
     /** true kalau tadi ada sub-panel yang terbuka. */
     private fun closeSubs(r: View): Boolean {
@@ -749,7 +764,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             view.translationX = left - card * 0.1f
             view.translationY = top - card * 0.6f
             head.translationX = left + card / 3f
-            head.translationY = p.top + p.translationY - card / 4f
+            head.translationY = top - card / 4f
             view.alpha = p.alpha
             true
         }
@@ -824,15 +839,34 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     private fun addGrabBar(r: FrameLayout, p: View, drag: View, fg: Int) {
         val bar = FrameLayout(this)
         bar.addView(View(this).apply { background = box(3, 0x99FFFFFF.toInt(), fg or 0xFF000000.toInt()) },
-            FrameLayout.LayoutParams(dp(48), dp(6), Gravity.CENTER))
+            FrameLayout.LayoutParams(dp(32), dp(4), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
         bar.setOnTouchListener { _, e -> drag.dispatchTouchEvent(e) }
         bar.elevation = dp(16).toFloat()
         bar.outlineProvider = null
-        r.addView(bar, FrameLayout.LayoutParams(dp(panelWidth()), dp(24), Gravity.TOP or Gravity.LEFT))
+        r.addView(bar, FrameLayout.LayoutParams(dp(panelWidth()), dp(20), Gravity.TOP or Gravity.LEFT))
         r.viewTreeObserver.addOnPreDrawListener {
             bar.translationX = p.left + p.translationX
             bar.translationY = p.top + p.translationY
             bar.alpha = p.alpha
+            true
+        }
+    }
+
+    /** Slider volume melayang di luar panel, di sisi yang menghadap tengah layar. */
+    private fun attachVolume(r: FrameLayout, p: View, music: MusicView, fg: Int) {
+        val holder = FrameLayout(this)
+        holder.clipChildren = false
+        val volume = VolumeView(this, fg)
+        holder.addView(volume, FrameLayout.LayoutParams(-1, -1))
+        val width = dp(30)
+        val height = dp(184)
+        r.addView(holder, 1, FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.LEFT))
+        music.onPlaying = { volume.show(it) }
+        r.viewTreeObserver.addOnPreDrawListener {
+            val left = p.left + p.translationX
+            holder.translationX = if (isLeft()) left + p.width + dp(9) else left - dp(9) - width
+            holder.translationY = p.top + p.translationY + (p.height - height) / 2f
+            holder.alpha = p.alpha
             true
         }
     }
