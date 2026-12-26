@@ -20,14 +20,14 @@ const $=i=>document.getElementById(i),root=$('root'),pet=$('pet'),paws=$('paws')
 paws.append(svg.cloneNode(true));
 const all=s=>[...pet.querySelectorAll(s)],sway=all('.gill,.tail'),earL=all('.lagL'),earR=all('.lagR'),feet=[...paws.querySelectorAll('.grips')].map(g=>[g.children[0],g.children[1]]);
 const REACH=44;
-let shown=0,peek=0,peekV=0,on=false,volume=0,wx=0,goal=REACH,wait=1,size=1,walk=0,step=0,amp=0,loudAmp=0,enjoy=0,rest=.5,blinkAt=2,last=0,frame=0,raf=0;
+let shown=0,peek=0,peekV=0,on=false,volume=0,wx=0,goal=REACH,wait=1,size=1,walk=0,step=0,amp=0,loudAmp=0,enjoy=0,rest=.5,kick=0,blinkAt=2,last=0,frame=0,raf=0;
 function run(){if(!raf){last=0;raf=requestAnimationFrame(loop)}}
 function loop(t){
  const dt=last?Math.min(.033,(t-last)/1000):0;last=t;const s=t/1000,loud=on&&volume>=65;
  if(!on||loud)enjoy=0;else if(enjoy>0){if((enjoy-=dt)<=0)rest=6+Math.random()*8}else if((rest-=dt)<=0)enjoy=7;
  pet.classList.toggle('loud',loud);pet.classList.toggle('happy',enjoy>0);
  if((blinkAt-=dt)<0){pet.classList.add('blink');if(blinkAt<-.12){pet.classList.remove('blink');blinkAt=2+Math.random()*4}}
- const k=Math.min(1,dt*4);amp+=((enjoy>0?1:0)-amp)*k;loudAmp+=((loud?1:0)-loudAmp)*k;
+ const k=Math.min(1,dt*4);amp+=((enjoy>0?1:0)-amp)*k;loudAmp+=((loud?1:0)-loudAmp)*Math.min(1,dt*10);kick*=Math.exp(-dt*7);
  let v=0;
  if(on)v=-wx*Math.min(1,dt*3.5);
  else if(wait>0)wait-=dt;
@@ -39,14 +39,14 @@ function loop(t){
  peekV+=((shown-peek)*150-peekV*15)*dt;peek+=peekV*dt;
  const p=s*Math.PI*1.8,sq=(.5-Math.abs(Math.sin(p)))*.09*amp,bob=Math.sin(s*2.4)*2+2;
  pet.style.transform=`translate3d(${wx}px,${(1-peek)*54+bob}px,0) scale(${size}) rotate(${(Math.sin(step)*4+Math.sign(v)*2)*walk}deg)`;
- svg.style.transform=`translate(${Math.sin(s*48)*1.6*loudAmp}px,${Math.abs(Math.sin(p))*3*amp+4*loudAmp}px) rotate(${(Math.sin(p/2)*6+Math.sin(s*1.3)*3)*amp}deg) scale(${1+sq},${1-sq-.05*loudAmp})`;
+ svg.style.transform=`translate(${Math.sin(s*48)*3*loudAmp}px,${Math.abs(Math.sin(p))*3*amp+4*loudAmp-Math.abs(Math.sin(s*11))*6*loudAmp-kick*4}px) rotate(${(Math.sin(p/2)*6+Math.sin(s*1.3)*3)*amp}deg) scale(${1+sq+.07*loudAmp+.09*kick},${1-sq-.09*loudAmp-.07*kick})`;
  paws.style.transform=`translate3d(${wx}px,${Math.max(0,1-peek)*8}px,0) scale(${size})`;
  contact.style.transform=`translate3d(${wx}px,0,0) scaleX(${size*(1+sq*2)})`;
  paws.style.opacity=contact.style.opacity=Math.max(0,Math.min(1,peek*2.5-1.2));
   const idle=1-Math.max(walk,amp,loudAmp);
   sway.forEach((n,i)=>n.style.rotate=`${Math.sin(s*2.1+i*.75)*6*idle+Math.sin(p+i*.8)*7*amp+Math.sin(step*.6+i*.8)*8*walk+Math.sin(s*40+i)*3*loudAmp}deg`);
   const ear=Math.sin(step)*7*walk;
-  earL.forEach(n=>n.style.rotate=`${Math.sin(p)*6*amp-20*loudAmp+ear}deg`);earR.forEach(n=>n.style.rotate=`${-Math.sin(p)*6*amp+20*loudAmp+ear}deg`);
+  earL.forEach(n=>n.style.rotate=`${Math.sin(p)*6*amp-32*loudAmp-10*kick+ear}deg`);earR.forEach(n=>n.style.rotate=`${-Math.sin(p)*6*amp+32*loudAmp+10*kick+ear}deg`);
   feet.forEach(([l,r])=>{const y=Math.sin(step)*4*walk;l.style.translate=`0 ${-Math.max(0,y)}px`;r.style.translate=`0 ${-Math.max(0,-y)}px`});
  // setelah sembunyi penuh, hentikan loop supaya tidak memakai baterai
  if(!shown&&Math.abs(peek)<.01&&Math.abs(peekV)<.05){raf=0;root.style.visibility='hidden';return}
@@ -55,7 +55,7 @@ function loop(t){
 // antarmuka yang dipakai BuddyView: fit, state, show
 window.buddy={
  fit(left,top,width){const k=width/196;root.style.transform=`translate(${left-18*k}px,${top-172*k}px) scale(${k})`},
- state(dark,music,vol){if(root.classList.contains('dark')!==dark){root.classList.toggle('dark',dark);root.animate([{opacity:0},{opacity:1}],{duration:450,easing:'ease-out'})}if(music&&!on){rest=.5;enjoy=0}on=music;volume=vol},
+ state(dark,music,vol){if(root.classList.contains('dark')!==dark){root.classList.toggle('dark',dark);root.animate([{opacity:0},{opacity:1}],{duration:450,easing:'ease-out'})}if(music&&!on){rest=.5;enjoy=0}on=music;if(vol!==volume)kick=Math.min(1,kick+.6);volume=vol},
  show(v){shown=v?1:0;if(v)root.style.visibility='visible';run()}
 };
 </script></body></html>
