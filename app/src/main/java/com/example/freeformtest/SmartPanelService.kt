@@ -54,6 +54,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
         main.postDelayed(watchdog, 4000)
+        main.postDelayed({ preloadBuddy() }, 600)
         picker = AppPicker(this) { showPanel(); settle() }
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -180,15 +181,16 @@ val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     x0 = e.rawX; y0 = e.rawY; startY = lp.y; mode = 0
-                    main.postDelayed(longPress, 350)
+                    main.postDelayed(longPress, 500)
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (mode == 0 && inward >= dp(28) && inward > abs(dy)) {
+                    if (mode == 0 && abs(dx) > slop) main.removeCallbacks(longPress)
+                    if (mode == 0 && inward >= dp(12) && inward > abs(dy) * 0.7f) {
                         main.removeCallbacks(longPress)
                         mode = 1
                         showPanel()
                         settle()
-                    } else if (mode == 0 && abs(dy) > slop * 2 && abs(dy) > abs(dx)) {
+                    } else if (mode == 0 && abs(dy) > dp(32) && abs(dy) > abs(dx) * 1.5f) {
                         main.removeCallbacks(longPress)
                         mode = 3
                     }
@@ -323,7 +325,8 @@ val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
 val plp = p.layoutParams as FrameLayout.LayoutParams
         plp.gravity = (if (isLeft()) Gravity.START else Gravity.END) or Gravity.TOP
         if (isLeft()) { plp.marginStart = dp(0); plp.marginEnd = 0 } else { plp.marginEnd = dp(0); plp.marginStart = 0 }
-        plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.14f).toInt() else dp(8)
+        plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * prefs().getFloat("handle_y", 0.35f) - dp(100)).toInt()
+            .coerceIn(dp(56), (screenH() * 0.28f).toInt()) else dp(8)
         p.layoutParams = plp
         for (id in intArrayOf(R.id.date, R.id.slot))
             r.findViewById<TextView>(id).setTextColor(fg)
@@ -392,7 +395,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
                 MotionEvent.ACTION_DOWN -> {
                     drag.parent.requestDisallowInterceptTouchEvent(true)
                     downX = e.rawX; downY = e.rawY; docking = false; armed = false
-                    main.postDelayed(holdBar, 600)
+                    main.postDelayed(holdBar, 250)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (docking) dockMove(e.rawX, e.rawY)
@@ -411,9 +414,11 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             true
         }
         attachBuddy(r, p)
+        addGrabBar(r, p, drag, fg)
 
         val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
-        if (blur) lp.blurBehindRadius = 80
+        if (blur) lp.blurBehindRadius = blurRadius()
+        applyGlass(p)
 p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
         lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         wm.addView(r, lp)
@@ -525,6 +530,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         if (RecorderService.recording) (record.getChildAt(1) as TextView).text = "Stop rekam"
         record.setOnClickListener { toggleScreenRecord() }
         setupRecordRows(r)
+        setupBlurRows(r)
     }
 
     /** Jeda/Lanjutkan dan pilihan kapsul timer; muncul hanya saat merekam. */
@@ -709,30 +715,41 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     }
 
     private var buddy: BuddyView? = null
+    private val appCache = HashMap<String, Pair<CharSequence, android.graphics.drawable.Drawable>>()
+
+    private fun buddyCardDp() = (dp(panelWidth()) - dp(12)) / resources.displayMetrics.density
+
+    /** Muat maskot lebih dulu supaya panel terbuka tanpa jeda. */
+    private fun preloadBuddy() {
+        if (buddy != null || !prefs().getBoolean("mascot", true) || petWanted()) return
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        buddy = runCatching { BuddyView(this, !prefs().getBoolean("light", true), buddyCardDp()) }.getOrNull()
+    }
     private val sfx by lazy { MascotSfx(this) }
 
     /** Maskot di atas kartu jam; ketuk kepalanya untuk ganti tema. Free Roam tetap seperti semula. */
     private fun attachBuddy(r: FrameLayout, p: View) {
-        buddy = null
         if (!prefs().getBoolean("mascot", true) || petWanted()) return
         val dark = !prefs().getBoolean("light", true)
         val bubble = r.findViewById<View>(R.id.bubbleClock)
         val card = dp(panelWidth()) - dp(12)
         val density = resources.displayMetrics.density
-        val view = runCatching { BuddyView(this, dark, card / density) }.getOrNull() ?: return
+        preloadBuddy()
+        val view = buddy ?: return
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.update(dark, card / density)
         val head = View(this)
         head.contentDescription = "Ganti tema terang atau gelap"
         head.setOnClickListener { swapTheme(p) }
         r.addView(view, FrameLayout.LayoutParams(card * 6 / 5, card, Gravity.TOP or Gravity.LEFT))
         r.addView(head, FrameLayout.LayoutParams(card / 3, card / 4, Gravity.TOP or Gravity.LEFT))
-        buddy = view
         r.viewTreeObserver.addOnPreDrawListener {
             val left = p.left + p.translationX + bubble.left
             val top = p.top + p.translationY + bubble.top
             view.translationX = left - card * 0.1f
             view.translationY = top - card * 0.6f
             head.translationX = left + card / 3f
-            head.translationY = top - card / 4f
+            head.translationY = p.top + p.translationY - card / 4f
             view.alpha = p.alpha
             true
         }
@@ -771,6 +788,55 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         }
     }
 
+    private fun blurStrength() = prefs().getInt("blur", 55)
+    private fun blurRadius() = dp(blurStrength()) * 7 / 10 + 1
+
+    /** Makin kuat blur, makin tembus kacanya. */
+    private fun applyGlass(p: View) {
+        p.background?.mutate()?.alpha = (255 * (100 - blurStrength() * 0.55f) / 100).toInt()
+    }
+
+    private fun setupBlurRows(r: FrameLayout) {
+        val slider = r.findViewById<android.widget.SeekBar>(R.id.seekBlur)
+        val row = r.findViewById<View>(R.id.rowBlurSlider)
+        slider.progress = blurStrength()
+        r.findViewById<View>(R.id.btnBlur).setOnClickListener {
+            row.visibility = if (row.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: android.widget.SeekBar, value: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                prefs().edit().putInt("blur", value).apply()
+                applyGlass(r.findViewById(R.id.panel))
+                val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
+                if (wm.isCrossWindowBlurEnabled) {
+                    lp.blurBehindRadius = blurRadius()
+                    wm.updateViewLayout(r, lp)
+                }
+            }
+            override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(s: android.widget.SeekBar) {}
+        })
+    }
+
+    /** Bar geser di atas maskot; sentuhannya diteruskan ke bar asli panel. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun addGrabBar(r: FrameLayout, p: View, drag: View, fg: Int) {
+        val bar = FrameLayout(this)
+        bar.addView(View(this).apply { background = box(3, 0x99FFFFFF.toInt(), fg or 0xFF000000.toInt()) },
+            FrameLayout.LayoutParams(dp(48), dp(6), Gravity.CENTER))
+        bar.setOnTouchListener { _, e -> drag.dispatchTouchEvent(e) }
+        bar.elevation = dp(16).toFloat()
+        bar.outlineProvider = null
+        r.addView(bar, FrameLayout.LayoutParams(dp(panelWidth()), dp(24), Gravity.TOP or Gravity.LEFT))
+        r.viewTreeObserver.addOnPreDrawListener {
+            bar.translationX = p.left + p.translationX
+            bar.translationY = p.top + p.translationY
+            bar.alpha = p.alpha
+            true
+        }
+    }
+
     /** Area opsional di bawah jam, dipilih di halaman pengaturan. */
     private fun fillSlot(view: TextView) {
         val text = when (prefs().getInt("slot", 0)) {
@@ -796,7 +862,11 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val itemWidth = (dp(panelWidth()) - dp(12)) / 2
         val iconSize = dp(40) * panelWidth() / 156
         for (pkg in panelApps()) {
-            val info = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: continue
+            // nama & ikon disimpan supaya panel berikutnya langsung tampil
+            val cached = appCache[pkg] ?: runCatching {
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                Pair(packageManager.getApplicationLabel(info), packageManager.getApplicationIcon(info))
+            }.getOrNull()?.also { appCache[pkg] = it } ?: continue
             val item = LayoutInflater.from(this).inflate(R.layout.item_app, grid, false)
             val icon = item.findViewById<ImageView>(R.id.icon)
             val label = item.findViewById<TextView>(R.id.label)
@@ -804,8 +874,8 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             icon.layoutParams.width = iconSize
             icon.layoutParams.height = iconSize
             label.setTextColor(fg)
-            label.text = packageManager.getApplicationLabel(info)
-            icon.setImageDrawable(packageManager.getApplicationIcon(info))
+            label.text = cached.first
+            icon.setImageDrawable(cached.second)
             item.setOnClickListener { main.postDelayed({ hidePanel(); launchApp(pkg) }, 180) }
             glideTouch(item, grid, scroll, lens)
             grid.addView(item)
@@ -822,6 +892,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         var holding = false
         var moved = false
         var target: View? = null
+        val bubble = LensSpring(lens)
 
         fun enlarge(view: View?, scale: Float) {
             (view as? ViewGroup)?.getChildAt(0)?.animate()?.scaleX(scale)?.scaleY(scale)
@@ -834,32 +905,14 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
                 it.width = view.width - dp(4)
                 it.height = view.height
             }
-            lens.animate().cancel()
-            lens.translationX = lensX(view)
-            lens.translationY = lensY(view)
-            lens.alpha = 0f
-            lens.scaleX = 0.8f
-            lens.scaleY = 0.8f
-            lens.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setInterpolator(OvershootInterpolator(2.5f)).setDuration(220).start()
+            bubble.show(lensX(view), lensY(view))
         }
         fun glide(view: View) {
-            // meregang searah gerak, lalu memantul kembali
-            val sideways = abs(lensX(view) - lens.translationX) > abs(lensY(view) - lens.translationY)
             lens.animate().cancel()
-            lens.animate().translationX(lensX(view)).translationY(lensY(view)).alpha(1f)
-                .scaleX(if (sideways) 1.22f else 0.9f).scaleY(if (sideways) 0.88f else 1.2f)
-                .setInterpolator(DecelerateInterpolator()).setDuration(130)
-                .withEndAction {
-                    lens.animate().scaleX(1f).scaleY(1f)
-                        .setInterpolator(OvershootInterpolator(4f)).setDuration(240).start()
-                }.start()
+            lens.alpha = 1f
+            bubble.moveTo(lensX(view), lensY(view))
         }
-        fun hideLens() {
-            lens.animate().cancel()
-            lens.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f)
-                .setInterpolator(DecelerateInterpolator()).setDuration(180).start()
-        }
+        fun hideLens() = bubble.hide()
         val hold = Runnable {
             if (!moved && item.isAttachedToWindow) {
                 holding = true
@@ -1027,6 +1080,8 @@ private fun toggleScreenRecord() {
         removeDock()
         mascot?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
         mascot = null
+        buddy?.destroy()
+        buddy = null
         pet?.destroy()
         pet = null
         picker.close()

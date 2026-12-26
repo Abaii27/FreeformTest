@@ -96,6 +96,7 @@ class VirtualWindow(private val context: Context) {
         val blurOk = wm.isCrossWindowBlurEnabled
         view.setBackgroundResource(if (blurOk) R.drawable.glass else R.drawable.glass_solid)
         view.clipToOutline = true
+        view.foreground = context.getDrawable(R.drawable.window_frame)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -159,7 +160,10 @@ class VirtualWindow(private val context: Context) {
         view.findViewById<View>(R.id.btnMin).setOnClickListener {
             body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        view.findViewById<View>(R.id.btnClose).setOnClickListener { close() }
+        view.findViewById<View>(R.id.btnClose).setOnClickListener {
+            view.animate().alpha(0f).scaleX(0.3f).scaleY(0.3f).setDuration(200)
+                .withEndAction { if (root === view) close() }.start()
+        }
         view.findViewById<View>(R.id.btnBack).setOnClickListener {
             val id = displayId
             val svc = service
@@ -232,6 +236,12 @@ var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
 
         wm.addView(view, params)
         root = view
+        // animasi morph: mekar dari ikon kecil
+        view.alpha = 0f
+        view.scaleX = 0.2f
+        view.scaleY = 0.12f
+        view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(340)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.1f)).start()
     }
 
     /** Dipanggil dua kali (service siap dan surface siap); jalan saat keduanya ada. */

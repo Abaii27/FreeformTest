@@ -7,8 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
 import android.media.AudioManager
-import android.os.Handler
-import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
@@ -16,7 +14,7 @@ import android.webkit.WebViewClient
 
 /** Momi (terang) / Nova (gelap) di balik kartu jam, diambil langsung dari file desain. */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-class BuddyView(context: Context, private val dark: Boolean, private val cardWidthDp: Float) : WebView(context) {
+class BuddyView(context: Context, private var dark: Boolean, private var cardWidthDp: Float) : WebView(context) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var loaded = false
     private val poll = object : Runnable {
@@ -33,8 +31,7 @@ class BuddyView(context: Context, private val dark: Boolean, private val cardWid
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 loaded = true
-                js("buddy.fit(${cardWidthDp * 0.1f},${cardWidthDp * 0.6f},$cardWidthDp)")
-                push()
+                wake()
             }
         }
         loadUrl("file:///android_asset/buddy.html")
@@ -53,15 +50,30 @@ class BuddyView(context: Context, private val dark: Boolean, private val cardWid
     /** Turun bersembunyi di balik kartu jam. */
     fun hide() = js("buddy.show(false)")
 
+    fun update(isDark: Boolean, width: Float) {
+        dark = isDark
+        cardWidthDp = width
+    }
+
+    /** Pasang di posisi, lalu naik dari balik kartu. */
+    private fun wake() {
+        if (!isAttachedToWindow) return
+        js("buddy.fit(${cardWidthDp * 0.1f},${cardWidthDp * 0.6f},$cardWidthDp)")
+        js("peek=0;peekV=0;buddy.show(true)")
+        push()
+    }
+
+    // tidak dihancurkan saat panel ditutup: dipakai ulang supaya terbuka tanpa jeda
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        onResume()
         post(poll)
+        postDelayed({ wake() }, 30)
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(poll)
-        // post() milik view yang sudah lepas tidak dijalankan
-        Handler(Looper.getMainLooper()).post { destroy() }
+        onPause()
         super.onDetachedFromWindow()
     }
 
