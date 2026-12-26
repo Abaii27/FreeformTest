@@ -325,7 +325,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         if (isLeft()) { plp.marginStart = dp(0); plp.marginEnd = 0 } else { plp.marginEnd = dp(0); plp.marginStart = 0 }
         plp.topMargin = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) (screenH() * 0.14f).toInt() else dp(8)
         p.layoutParams = plp
-        for (id in intArrayOf(R.id.clock, R.id.date, R.id.slot))
+        for (id in intArrayOf(R.id.date, R.id.slot))
             r.findViewById<TextView>(id).setTextColor(fg)
         r.findViewById<View>(R.id.grip).background = box(2, 0, fg and 0x66FFFFFF)
         listOf(R.id.bubbleClock, R.id.slot).forEachIndexed { i, id ->
@@ -335,13 +335,25 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             bouncy(bubble)
         }
         fillSlot(r.findViewById(R.id.slot))
+
+        // jam dot-matrix menggantikan TextClock
+        val oldClock = r.findViewById<View>(R.id.clock)
+        val clockBox = oldClock.parent as ViewGroup
+        val at = clockBox.indexOfChild(oldClock)
+        clockBox.removeView(oldClock)
+        clockBox.addView(DotClockView(this, fg), at, LinearLayout.LayoutParams(dp(92), dp(24)))
+
+        val slotView = r.findViewById<View>(R.id.slot)
+        val column = slotView.parent as ViewGroup
+        column.addView(MusicView(this, fg), column.indexOfChild(slotView) + 1,
+            LinearLayout.LayoutParams(-1, dp(62)).apply { topMargin = dp(4) })
         val grid = r.findViewById<GridLayout>(R.id.grid)
         fillGrid(r, grid, fg)
         // batasi tinggi daftar; sisanya bisa di-scroll
         grid.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // sisakan ruang untuk header dan bar bawah supaya keduanya selalu terlihat
-        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(170))
+        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(236))
             .coerceAtLeast(dp(84))
         val scroll = r.findViewById<ScrollView>(R.id.scroll)
         scroll.layoutParams = scroll.layoutParams.also { it.height = minOf(grid.measuredHeight, maxList) }
