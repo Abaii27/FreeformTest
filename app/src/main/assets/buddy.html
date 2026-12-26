@@ -55,7 +55,7 @@ function loop(t){
 // antarmuka yang dipakai BuddyView: fit, state, show
 window.buddy={
  fit(left,top,width){const k=width/196;root.style.transform=`translate(${left-18*k}px,${top-172*k}px) scale(${k})`},
- state(dark,music,vol){root.classList.toggle('dark',dark);if(music&&!on){rest=.5;enjoy=0}on=music;volume=vol},
+ state(dark,music,vol){if(root.classList.contains('dark')!==dark){root.classList.toggle('dark',dark);root.animate([{opacity:0},{opacity:1}],{duration:450,easing:'ease-out'})}if(music&&!on){rest=.5;enjoy=0}on=music;volume=vol},
  show(v){shown=v?1:0;if(v)root.style.visibility='visible';run()}
 };
 </script></body></html>
