@@ -1176,6 +1176,7 @@ private fun toggleScreenRecord() {
         super.onConfigurationChanged(c)
         rebuildOverlay()
         pet?.onScreenChanged()
+        virtualWindow.onScreenChanged()
         // sebagian ROM terlambat memperbarui ukuran layar saat rotasi
         main.postDelayed({ ensureHandle(); pet?.onScreenChanged() }, 400)
     }

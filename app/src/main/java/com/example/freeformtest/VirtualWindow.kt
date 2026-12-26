@@ -87,10 +87,15 @@ class VirtualWindow(private val context: Context) {
 
     private fun show(target: ComponentName) {
         val metrics = context.resources.displayMetrics
-        width = (metrics.widthPixels * 0.66f).toInt()
-        height = minOf(width * 16 / 9, (metrics.heightPixels * 0.62f).toInt())
-        // dpi diskalakan supaya tata letak aplikasi tetap seperti di layar HP
-        dpi = metrics.densityDpi * width / metrics.widthPixels
+        val screen = wm.maximumWindowMetrics.bounds
+        val landscape = screen.width() > screen.height()
+        // 70dp = bar judul + bar tombol
+        val viewW = (screen.width() * if (landscape) 0.35f else 0.65f).toInt()
+        val viewH = (screen.height() * if (landscape) 0.88f else 0.43f).toInt() - dp(70)
+        width = maxOf(viewW, 720)
+        height = width * viewH / viewW
+        // aplikasi melihat layar selebar 360dp, sehingga hurufnya tidak gepeng
+        dpi = width * 160 / 360
 
         val view = LayoutInflater.from(context).inflate(R.layout.virtual_window, FrameLayout(context), false)
         val blurOk = wm.isCrossWindowBlurEnabled
@@ -107,8 +112,9 @@ class VirtualWindow(private val context: Context) {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (metrics.widthPixels - width) / 2
-            y = dp(80)
+            // sisi kiri; di portrait sedikit di bawah bagian atas
+            x = dp(4)
+            y = if (landscape) dp(4) else (screen.height() * 0.09f).toInt()
         }
 
         val pm = context.packageManager
@@ -119,7 +125,7 @@ class VirtualWindow(private val context: Context) {
         }
 
         status = view.findViewById(R.id.status)
-        status?.layoutParams = status?.layoutParams?.also { it.width = width }
+        status?.layoutParams = status?.layoutParams?.also { it.width = viewW }
         say("1/4 Menyambung ke Shizuku...")
 
         val mover = WindowMover(wm, view, params)
@@ -180,31 +186,41 @@ class VirtualWindow(private val context: Context) {
         }
 
         val texture = view.findViewById<TextureView>(R.id.texture)
-        texture.layoutParams = texture.layoutParams.also { it.width = width; it.height = height }
-var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
-        val minW = dp(160); val minH = dp(240)
-        val maxW = (context.resources.displayMetrics.widthPixels * 0.96f).toInt()
-        val maxH = (context.resources.displayMetrics.heightPixels * 0.85f).toInt()
+        texture.layoutParams = texture.layoutParams.also { it.width = viewW; it.height = viewH }
+        val ratio = viewW.toFloat() / viewH
+        fun resize(wanted: Float) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            val maxW = minOf(bounds.width() * 0.96f, (bounds.height() * 0.92f - dp(70)) * ratio)
+            val minW = minOf(maxOf(dp(150).toFloat(), dp(130) * ratio), maxW)
+            val w = wanted.coerceIn(minW, maxW)
+            texture.layoutParams = texture.layoutParams.also {
+                it.width = w.toInt()
+                it.height = (w / ratio).toInt()
+            }
+        }
+        onResizeNeeded = {
+            resize(texture.layoutParams.width.toFloat())
+            val bounds = wm.maximumWindowMetrics.bounds
+            params.x = params.x.coerceIn(0, maxOf(0, bounds.width() - texture.layoutParams.width))
+            params.y = params.y.coerceIn(0, maxOf(0, bounds.height() - texture.layoutParams.height - dp(70)))
+            runCatching { wm.updateViewLayout(view, params) }
+        }
+        var startWidth = 0f; var fromX = 0f; var fromY = 0f
         view.findViewById<View>(R.id.btnResize).setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    rStartW = if (texture.layoutParams.width > 0) texture.layoutParams.width else texture.width
-                    rStartH = if (texture.layoutParams.height > 0) texture.layoutParams.height else texture.height
-                    rTouchX = e.rawX; rTouchY = e.rawY
-                    true
+                    startWidth = texture.layoutParams.width.toFloat()
+                    fromX = e.rawX; fromY = e.rawY
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val nw = (rStartW + (e.rawX - rTouchX).toInt()).coerceIn(minW, maxW)
-                    val nh = (rStartH + (e.rawY - rTouchY).toInt()).coerceIn(minH, maxH)
-                    texture.layoutParams = texture.layoutParams.also { it.width = nw; it.height = nh }
-                    texture.requestLayout()
-                    view.requestLayout()
-                    wm.updateViewLayout(view, params)
-                    true
-                }
-                else -> false
+                // geser mendatar maupun tegak mengubah lebar dan tinggi serentak
+                MotionEvent.ACTION_MOVE ->
+                    resize(startWidth + ((e.rawX - fromX) + (e.rawY - fromY) * ratio) / 2)
             }
+            true
         }
+        view.findViewById<View>(R.id.btnBigger).setOnClickListener { resize(texture.layoutParams.width * 1.15f) }
+        view.findViewById<View>(R.id.btnSmaller).setOnClickListener { resize(texture.layoutParams.width * 0.87f) }
+
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                 st.setDefaultBufferSize(width, height)
@@ -221,19 +237,6 @@ var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
         }
         texture.setOnTouchListener { v, e -> forward(e, v); true }
 
-        fun scale(factor: Float) {
-            val size = texture.layoutParams
-            // batasi faktor supaya rasio layar tetap sama (tidak gepeng)
-            val low = maxOf(minW.toFloat() / size.width, minH.toFloat() / size.height)
-            val high = minOf(maxW.toFloat() / size.width, maxH.toFloat() / size.height)
-            val f = factor.coerceIn(minOf(low, 1f), maxOf(high, 1f))
-            size.width = (size.width * f).toInt()
-            size.height = (size.height * f).toInt()
-            texture.layoutParams = size
-        }
-        view.findViewById<View>(R.id.btnBigger).setOnClickListener { scale(1.15f) }
-        view.findViewById<View>(R.id.btnSmaller).setOnClickListener { scale(0.87f) }
-
         wm.addView(view, params)
         root = view
         // animasi morph: mekar dari ikon kecil
@@ -242,6 +245,13 @@ var rStartW = 0; var rStartH = 0; var rTouchX = 0f; var rTouchY = 0f
         view.scaleY = 0.12f
         view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(340)
             .setInterpolator(android.view.animation.OvershootInterpolator(1.1f)).start()
+    }
+
+    private var onResizeNeeded: () -> Unit = {}
+
+    /** Layar diputar: jendela disesuaikan tanpa mengubah rasionya. */
+    fun onScreenChanged() {
+        if (root != null) onResizeNeeded()
     }
 
     /** Dipanggil dua kali (service siap dan surface siap); jalan saat keduanya ada. */

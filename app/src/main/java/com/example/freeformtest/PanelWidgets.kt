@@ -121,8 +121,7 @@ class MusicView(context: Context, color: Int) : View(context) {
         allowed = list != null
         controller = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: list?.firstOrNull()
-        playing = if (controller != null) controller?.playbackState?.state == PlaybackState.STATE_PLAYING
-            else audio.isMusicActive
+        playing = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
         val now2 = playing
         post { onPlaying(now2) }
     }
@@ -164,7 +163,7 @@ class MusicView(context: Context, color: Int) : View(context) {
         paint.textSize = 9 * d
         paint.textAlign = Paint.Align.CENTER
         paint.isFakeBoldText = true
-        var title = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        var title = controller?.takeIf { playing }?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: if (allowed) "Tidak ada musik" else "Ketuk: info lagu"
         val fits = paint.breakText(title, true, right - left, null)
         if (fits < title.length) title = title.take(maxOf(0, fits - 1)) + "…"
@@ -195,7 +194,7 @@ class MusicView(context: Context, color: Int) : View(context) {
 
         val duration = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val state = controller?.playbackState
-        if (duration > 0 && state != null) {
+        if (playing && duration > 0 && state != null) {
             val moved = if (playing) (SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed else 0f
             val part = ((state.position + moved) / duration).coerceIn(0f, 1f)
             paint.color = color
@@ -225,8 +224,19 @@ class MusicView(context: Context, color: Int) : View(context) {
     }
 
     private fun key(code: Int) {
-        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        val current = controller
+        if (current != null && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            if (playing) current.transportControls.pause() else current.transportControls.play()
+        } else {
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        if (current == null) {
+            // tidak ada pemutar yang dikenali: tampilan langsung kembali diam
+            playing = false
+            onPlaying(false)
+            invalidate()
+        }
         checkedAt = 0L
         postDelayed({ checkedAt = 0L; invalidate() }, 300)
     }
@@ -273,7 +283,28 @@ class VolumeView(context: Context, color: Int) : View(context) {
         alpha = 0f
     }
 
+    private var pending = false
+    private val appear = Runnable {
+        pending = false
+        reveal(true)
+    }
+
     fun show(show: Boolean) {
+        if (show && !wanted) {
+            if (!pending) {
+                pending = true
+                postDelayed(appear, 200)
+            }
+            return
+        }
+        if (!show) {
+            removeCallbacks(appear)
+            pending = false
+        }
+        reveal(show)
+    }
+
+    private fun reveal(show: Boolean) {
         val next = show || dragging
         if (next == wanted) {
             if (next) invalidate()
@@ -346,3 +377,10 @@ class VolumeView(context: Context, color: Int) : View(context) {
         return true
     }
 }
+
+/** true hanya kalau ada sesi media yang benar-benar STATE_PLAYING (perlu izin akses notifikasi). */
+fun Context.musicPlaying(): Boolean = runCatching {
+    getSystemService(MediaSessionManager::class.java)
+        .getActiveSessions(ComponentName(this, MediaListener::class.java))
+        .any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+}.getOrDefault(false)

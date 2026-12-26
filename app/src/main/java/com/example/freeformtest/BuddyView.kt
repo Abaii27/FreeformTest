@@ -45,7 +45,7 @@ class BuddyView(context: Context, private var dark: Boolean, private var cardWid
     private fun push() {
         val level = audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 /
             audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val next = "buddy.state($dark,${audio.isMusicActive},$level)"
+        val next = "buddy.state($dark,${context.musicPlaying()},$level)"
         // kirim hanya kalau berubah
         if (loaded && next != sent) {
             sent = next
