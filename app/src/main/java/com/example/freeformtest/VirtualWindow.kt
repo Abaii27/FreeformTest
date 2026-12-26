@@ -97,11 +97,21 @@ class VirtualWindow(private val context: Context) {
         // aplikasi melihat layar selebar 360dp, sehingga hurufnya tidak gepeng
         dpi = width * 160 / 360
 
-        val view = LayoutInflater.from(context).inflate(R.layout.virtual_window, FrameLayout(context), false)
+        val card = LayoutInflater.from(context).inflate(R.layout.virtual_window, FrameLayout(context), false)
+        // ruang di sekeliling kartu untuk bayangan lembut
+        val view = FrameLayout(context).apply {
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            clipToPadding = false
+            addView(card)
+        }
         val blurOk = wm.isCrossWindowBlurEnabled
-        view.setBackgroundResource(if (blurOk) R.drawable.glass else R.drawable.glass_solid)
-        view.clipToOutline = true
-        view.foreground = context.getDrawable(R.drawable.window_frame)
+        card.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(if (blurOk) 0xCC141720.toInt() else 0xEB141720.toInt())
+            cornerRadius = dp(24).toFloat()
+        }
+        card.elevation = dp(7).toFloat()
+        card.clipToOutline = true
+        card.foreground = context.getDrawable(R.drawable.window_frame)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -113,7 +123,9 @@ class VirtualWindow(private val context: Context) {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             // sisi kiri; di portrait sedikit di bawah bagian atas
-            x = dp(4)
+            x = 0
+            // tanpa animasi keluar bawaan sistem, supaya tidak berkedip saat ditutup
+            windowAnimations = 0
             y = if (landscape) dp(4) else (screen.height() * 0.09f).toInt()
         }
 
@@ -166,23 +178,15 @@ class VirtualWindow(private val context: Context) {
         view.findViewById<View>(R.id.btnMin).setOnClickListener {
             body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        view.findViewById<View>(R.id.btnClose).setOnClickListener {
-            view.animate().alpha(0f).scaleX(0.3f).scaleY(0.3f).setDuration(200)
-                .withEndAction { if (root === view) close() }.start()
-        }
-        view.findViewById<View>(R.id.btnBack).setOnClickListener {
-            val id = displayId
-            val svc = service
-            val app = component
-            if (id < 0 || svc == null || app == null) return@setOnClickListener
-            Thread {
-                runCatching {
-                    svc.sendBack(id)
-                    Thread.sleep(700)
-                    // Back di halaman utama menutup aplikasi dan jendela jadi beku: buka lagi
-                    if (displayId == id && !svc.hasVisibleApp(id)) svc.startApp(app.flattenToString(), id)
-                }
-            }.start()
+        view.findViewById<View>(R.id.btnClose).setOnClickListener { button ->
+            button.isEnabled = false
+            view.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(180)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .withEndAction {
+                    view.visibility = View.INVISIBLE
+                    // beri satu-dua frame sebelum jendela dilepas
+                    view.postDelayed({ if (root === view) close() }, 40)
+                }.start()
         }
 
         val texture = view.findViewById<TextureView>(R.id.texture)
@@ -306,12 +310,12 @@ class VirtualWindow(private val context: Context) {
     fun close() {
         val svc = service
         val view = root; root = null
+        if (view != null) runCatching { wm.removeViewImmediate(view) }
         if (displayId >= 0) {
             val id = displayId
             displayId = -1
             Thread { runCatching { svc?.releaseDisplay(id) } }.start()
         }
-        if (view != null) runCatching { wm.removeView(view) }
         // surface lama harus dibuang, kalau tidak jendela berikutnya kosong
         surface?.release()
         surface = null

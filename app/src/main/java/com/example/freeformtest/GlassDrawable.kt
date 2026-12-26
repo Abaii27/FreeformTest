@@ -23,8 +23,8 @@ class GlassDrawable(
         paint.style = Paint.Style.FILL
         paint.shader = null
         paint.color = when {
-            card -> if (dark) 0xE61E2433.toInt() else 0xB8FFFFFF.toInt()
-            else -> ((opacity * 255).toInt() shl 24) or (if (dark) 0x141720 else 0xF4F7FB)
+            card -> if (dark) 0xE61E2433.toInt() else 0xC7F1F1F4.toInt()
+            else -> ((opacity * 255).toInt() shl 24) or (if (dark) 0x141720 else 0xE2E4EA)
         }
         canvas.drawRoundRect(box, radius, radius, paint)
 
@@ -33,22 +33,41 @@ class GlassDrawable(
         paint.shader = LinearGradient(
             0f, box.top, 0f, box.bottom,
             when {
-                card -> if (dark) 0x0DFFFFFF else 0x66FFFFFF
-                else -> if (dark) 0x12FFFFFF else 0x40FFFFFF
+                card -> if (dark) 0x0DFFFFFF else 0x38FFFFFF
+                else -> if (dark) 0x12FFFFFF else 0x1FFFFFFF
             },
             0x00FFFFFF, Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(box, radius, radius, paint)
 
+        if (!dark) {
+            // butiran halus seperti kaca buram
+            paint.shader = grain
+            canvas.drawRoundRect(box, radius, radius, paint)
+            paint.shader = null
+        }
+
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
         paint.shader = LinearGradient(
             0f, box.top, 0f, box.top + 36 * density,
-            if (dark) 0x2EFFFFFF else -1, if (dark) 0x17FFFFFF else 0x99FFFFFF.toInt(), Shader.TileMode.CLAMP
+            if (dark) 0x2EFFFFFF else 0xCCFFFFFF.toInt(), if (dark) 0x17FFFFFF else 0x66FFFFFF, Shader.TileMode.CLAMP
         )
         val half = density / 2
         canvas.drawRoundRect(box.left + half, box.top + half, box.right - half, box.bottom - half, radius, radius, paint)
         paint.shader = null
+    }
+
+    private companion object {
+        val grain: BitmapShader by lazy {
+            val random = java.util.Random(7)
+            val pixels = IntArray(96 * 96) {
+                val alpha = random.nextInt(11)
+                (alpha shl 24) or (if (random.nextBoolean()) 0xFFFFFF else 0x30343C)
+            }
+            val tile = Bitmap.createBitmap(pixels, 96, 96, Bitmap.Config.ARGB_8888)
+            BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        }
     }
 
     override fun getOutline(outline: Outline) {

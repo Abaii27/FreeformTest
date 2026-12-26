@@ -131,21 +131,21 @@ class MusicView(context: Context, color: Int) : View(context) {
         val w = width.toFloat()
         val dark = android.graphics.Color.red(color) > 128
         val accent = if (dark) 0xFFFF9EA6.toInt() else 0xFF4F9C83.toInt()
-        val card = if (dark) 0xE61E2433.toInt() else 0xB8FFFFFF.toInt()
+        val card = if (dark) 0xE61E2433.toInt() else 0xC7F1F1F4.toInt()
         // warna kartu sama dengan kartu jam, dengan semburat aksen tipis
         paint.color = -1
-        paint.shader = LinearGradient(0f, 0f, w * 0.6f, height * 1.4f, blend(accent, card, 0.1f), card, Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(0f, 0f, w * 0.6f, height * 1.4f, blend(accent, card, if (dark) 0.3f else 0.1f), card, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(0f, 0f, w, height.toFloat(), 15 * d, 15 * d, paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = d
-        paint.color = if (dark) 0x1FFFFFFF else 0x99FFFFFF.toInt()
+        paint.color = if (dark) 0x38FF9EA6 else 0x99FFFFFF.toInt()
         canvas.drawRoundRect(d / 2, d / 2, w - d / 2, height - d / 2, 15 * d, 15 * d, paint)
         paint.style = Paint.Style.FILL
 
         // kotak gelombang di kiri
         paint.color = accent
-        paint.alpha = 56
+        paint.alpha = if (dark) 90 else 56
         canvas.drawRoundRect(7 * d, 11 * d, 39 * d, 43 * d, 10 * d, 10 * d, paint)
         paint.color = accent
         val time = SystemClock.uptimeMillis() / 160.0

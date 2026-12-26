@@ -70,6 +70,12 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
+        scheduleRestart(60_000)
+        if (i?.action == BootReceiver.ACTION_RESTART) {
+            // denyut berkala: cukup periksa pegangan, jangan ubah apa pun
+            checkHandle()
+            return START_STICKY
+        }
         if (i?.action == ACTION_RESET) {
             prefs().edit().putFloat("handle_y", 0.35f).apply()
             rebuildOverlay()
@@ -137,12 +143,18 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
     /** Dijadwalkan hidup lagi kalau aplikasi disapu dari daftar aplikasi terbaru. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        scheduleRestart(1_000)
+    }
+
+    /** Alarm cadangan: kalau proses dimatikan, service dinyalakan lagi. */
+    private fun scheduleRestart(delay: Long) {
         if (!prefs().getBoolean("enabled", false)) return
-        val restart = PendingIntent.getForegroundService(
-            this, 3, Intent(this, SmartPanelService::class.java), PendingIntent.FLAG_IMMUTABLE
+        val restart = PendingIntent.getBroadcast(
+            this, 3, Intent(this, BootReceiver::class.java).setAction(BootReceiver.ACTION_RESTART),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         getSystemService(AlarmManager::class.java)
-            .set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 1000, restart)
+            .set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delay, restart)
     }
 
     private fun addHandle() {
@@ -1182,6 +1194,7 @@ private fun toggleScreenRecord() {
     }
 
     override fun onDestroy() {
+        scheduleRestart(2_000) // tidak melakukan apa-apa kalau panel sengaja dimatikan
         runCatching { unregisterReceiver(screenReceiver) }
         virtualWindow.destroy()
         main.removeCallbacksAndMessages(null)
