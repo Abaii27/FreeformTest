@@ -17,9 +17,6 @@ class GlassDrawable(
             invalidateSelf()
         }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val accent = if (dark) 0xFF9EA6 else 0x4F9C83
-
-    private fun tint(alpha: Int) = (alpha shl 24) or accent
 
     override fun draw(canvas: Canvas) {
         val box = RectF(bounds)
@@ -32,39 +29,22 @@ class GlassDrawable(
         canvas.drawRoundRect(box, radius, radius, paint)
 
         paint.color = -1
-        if (!card) {
-            // kilau miring di bagian atas
-            paint.shader = LinearGradient(
-                box.left, box.top, box.left + box.width() * 0.34f, box.top + box.height() * 0.28f,
-                if (dark) 0x24FFFFFF else 0x59FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP
-            )
-            canvas.drawRoundRect(box, radius, radius, paint)
-            // pendar aksen dari bawah
-            paint.shader = LinearGradient(
-                0f, box.bottom - 50 * density, 0f, box.bottom,
-                tint(0), tint(if (dark) 0x24 else 0x29), Shader.TileMode.CLAMP
-            )
-            canvas.drawRoundRect(box, radius, radius, paint)
-        }
-        paint.shader = null
-
-        // pendar tipis di tepi dalam
-        paint.style = Paint.Style.STROKE
-        for (i in 1..4) {
-            paint.strokeWidth = i * 2.5f * density
-            paint.color = tint(if (card) 8 else 10)
-            val inset = paint.strokeWidth / 2
-            canvas.drawRoundRect(
-                box.left + inset, box.top + inset, box.right - inset, box.bottom - inset,
-                radius - inset, radius - inset, paint
-            )
-        }
-        // garis --edge, lebih terang di atas
-        paint.strokeWidth = density
-        paint.color = -1
+        // gradasi lembut dari atas, tanpa warna aksen di pinggir
         paint.shader = LinearGradient(
-            0f, box.top, 0f, box.top + 40 * density,
-            if (dark) 0x40FFFFFF else -1, if (dark) 0x26FFFFFF else 0x99FFFFFF.toInt(), Shader.TileMode.CLAMP
+            0f, box.top, 0f, box.bottom,
+            when {
+                card -> if (dark) 0x0DFFFFFF else 0x66FFFFFF
+                else -> if (dark) 0x12FFFFFF else 0x40FFFFFF
+            },
+            0x00FFFFFF, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(box, radius, radius, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density
+        paint.shader = LinearGradient(
+            0f, box.top, 0f, box.top + 36 * density,
+            if (dark) 0x2EFFFFFF else -1, if (dark) 0x17FFFFFF else 0x99FFFFFF.toInt(), Shader.TileMode.CLAMP
         )
         val half = density / 2
         canvas.drawRoundRect(box.left + half, box.top + half, box.right - half, box.bottom - half, radius, radius, paint)
@@ -73,7 +53,7 @@ class GlassDrawable(
 
     override fun getOutline(outline: Outline) {
         outline.setRoundRect(bounds, radius)
-        outline.alpha = if (dark) 0.65f else 0.45f
+        outline.alpha = if (dark) 0.4f else 0.28f
     }
 
     override fun setAlpha(alpha: Int) {}

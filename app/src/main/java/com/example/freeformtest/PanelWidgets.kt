@@ -133,56 +133,65 @@ class MusicView(context: Context, color: Int) : View(context) {
         val dark = android.graphics.Color.red(color) > 128
         val accent = if (dark) 0xFFFF9EA6.toInt() else 0xFF4F9C83.toInt()
         val card = if (dark) 0xE61E2433.toInt() else 0xB8FFFFFF.toInt()
-        // gradasi aksen 24% menuju warna kartu
+        // warna kartu sama dengan kartu jam, dengan semburat aksen tipis
         paint.color = -1
-        paint.shader = LinearGradient(0f, 0f, w * 0.6f, height * 1.4f, blend(accent, card, 0.24f), card, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(0f, 0f, w, height.toFloat(), 16 * d, 16 * d, paint)
+        paint.shader = LinearGradient(0f, 0f, w * 0.6f, height * 1.4f, blend(accent, card, 0.1f), card, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(0f, 0f, w, height.toFloat(), 15 * d, 15 * d, paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = d
-        paint.color = if (dark) 0x26FFFFFF else 0x99FFFFFF.toInt()
-        canvas.drawRoundRect(d / 2, d / 2, w - d / 2, height - d / 2, 16 * d, 16 * d, paint)
+        paint.color = if (dark) 0x1FFFFFFF else 0x99FFFFFF.toInt()
+        canvas.drawRoundRect(d / 2, d / 2, w - d / 2, height - d / 2, 15 * d, 15 * d, paint)
         paint.style = Paint.Style.FILL
-
-        paint.color = color
-        paint.textSize = 9 * d
-        val title = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-            ?: if (allowed) "Tidak ada musik" else "Ketuk: izinkan info lagu"
-        canvas.drawText(title, 0, paint.breakText(title, true, w - 16 * d, null), 8 * d, 14 * d, paint)
 
         // kotak gelombang di kiri
         paint.color = accent
         paint.alpha = 56
-        canvas.drawRoundRect(7 * d, 22 * d, 34 * d, 48 * d, 9 * d, 9 * d, paint)
+        canvas.drawRoundRect(7 * d, 11 * d, 39 * d, 43 * d, 10 * d, 10 * d, paint)
         paint.color = accent
         val time = SystemClock.uptimeMillis() / 160.0
         for (i in 0 until 4) {
-            val h = if (playing) (5 + 9 * abs(sin(time + i * 1.3))).toFloat() * d else 4 * d
-            val x = 12 * d + i * 5 * d
-            canvas.drawRoundRect(x, 35 * d - h / 2, x + 2.5f * d, 35 * d + h / 2, 2 * d, 2 * d, paint)
+            val h = if (playing) (5 + 10 * abs(sin(time + i * 1.3))).toFloat() * d else 4 * d
+            val x = 14.5f * d + i * 5 * d
+            canvas.drawRoundRect(x, 27 * d - h / 2, x + 2.5f * d, 27 * d + h / 2, 2 * d, 2 * d, paint)
         }
 
-        // kontrol: tombol tengah berlatar warna aksen
-        val step = (w - 40 * d) / 3
-        val cy = 35 * d
-        val middle = 36 * d + step * 1.5f
-        val half = minOf(18 * d, step / 2)
+        // judul di tengah, tepat di atas tombol
+        val left = 45 * d
+        val right = w - 6 * d
+        val center = (left + right) / 2
+        paint.color = color
+        paint.textSize = 9 * d
+        paint.textAlign = Paint.Align.CENTER
+        paint.isFakeBoldText = true
+        var title = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: if (allowed) "Tidak ada musik" else "Ketuk: info lagu"
+        val fits = paint.breakText(title, true, right - left, null)
+        if (fits < title.length) title = title.take(maxOf(0, fits - 1)) + "…"
+        canvas.drawText(title, center, 14 * d, paint)
+        paint.isFakeBoldText = false
+        paint.textAlign = Paint.Align.LEFT
+
+        val step = (right - left) / 3
+        val cy = 30 * d
+        val middle = left + step * 1.5f
+        val half = minOf(15 * d, step / 2)
         paint.color = accent
-        canvas.drawRoundRect(middle - half, cy - 12 * d, middle + half, cy + 12 * d, 9 * d, 9 * d, paint)
+        canvas.drawRoundRect(middle - half, cy - 10 * d, middle + half, cy + 10 * d, 8 * d, 8 * d, paint)
         paint.color = -1
         if (playing) {
-            canvas.drawRoundRect(middle - 4.5f * d, cy - 5 * d, middle - 1.5f * d, cy + 5 * d, d, d, paint)
-            canvas.drawRoundRect(middle + 1.5f * d, cy - 5 * d, middle + 4.5f * d, cy + 5 * d, d, d, paint)
+            canvas.drawRoundRect(middle - 4 * d, cy - 4 * d, middle - 1.5f * d, cy + 4 * d, d, d, paint)
+            canvas.drawRoundRect(middle + 1.5f * d, cy - 4 * d, middle + 4 * d, cy + 4 * d, d, d, paint)
         } else {
-            triangle(canvas, middle - 3.5f * d, cy, 9 * d)
+            triangle(canvas, middle - 3 * d, cy, 7 * d)
         }
         paint.color = color
-        val previous = 36 * d + step * 0.5f
-        canvas.drawRect(previous - 5 * d, cy - 4.5f * d, previous - 3 * d, cy + 4.5f * d, paint)
-        triangle(canvas, previous + 4 * d, cy, -7 * d)
-        val next = 36 * d + step * 2.5f
-        triangle(canvas, next - 4 * d, cy, 7 * d)
-        canvas.drawRect(next + 3 * d, cy - 4.5f * d, next + 5 * d, cy + 4.5f * d, paint)
+        val previous = left + step * 0.5f
+        canvas.drawRect(previous - 4 * d, cy - 3.5f * d, previous - 2.5f * d, cy + 3.5f * d, paint)
+        triangle(canvas, previous + 3 * d, cy, -5.5f * d)
+        val next = left + step * 2.5f
+        triangle(canvas, next - 3 * d, cy, 5.5f * d)
+        canvas.drawRect(next + 2.5f * d, cy - 3.5f * d, next + 4 * d, cy + 3.5f * d, paint)
 
         val duration = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val state = controller?.playbackState
@@ -191,9 +200,9 @@ class MusicView(context: Context, color: Int) : View(context) {
             val part = ((state.position + moved) / duration).coerceIn(0f, 1f)
             paint.color = color
             paint.alpha = 40
-            canvas.drawRoundRect(8 * d, 53 * d, w - 8 * d, 56 * d, 2 * d, 2 * d, paint)
+            canvas.drawRoundRect(left, 45 * d, right, 47.5f * d, 2 * d, 2 * d, paint)
             paint.color = accent
-            canvas.drawRoundRect(8 * d, 53 * d, 8 * d + (w - 16 * d) * part, 56 * d, 2 * d, 2 * d, paint)
+            canvas.drawRoundRect(left, 45 * d, left + (right - left) * part, 47.5f * d, 2 * d, 2 * d, paint)
         }
 
         if (playing) postInvalidateOnAnimation()
@@ -225,14 +234,15 @@ class MusicView(context: Context, color: Int) : View(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_UP) {
-            val step = (width - 40 * d) / 3
-            if (e.y < 22 * d && !allowed) {
+            val left = 45 * d
+            val step = (width - 6 * d - left) / 3
+            if (e.y < 19 * d && !allowed) {
                 context.startActivity(
                     Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-            } else if (e.x > 36 * d) {
+            } else if (e.x > left) {
                 key(
-                    when (((e.x - 36 * d) / step).toInt()) {
+                    when (((e.x - left) / step).toInt()) {
                         0 -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
                         1 -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                         else -> KeyEvent.KEYCODE_MEDIA_NEXT
@@ -256,6 +266,7 @@ class VolumeView(context: Context, color: Int) : View(context) {
     private val d = resources.displayMetrics.density
     private var dragging = false
     private var wanted = false
+    private var touchedAt = 0L
 
     init {
         visibility = INVISIBLE
@@ -301,6 +312,21 @@ class VolumeView(context: Context, color: Int) : View(context) {
         canvas.drawRoundRect(left, y, right, bottom, 4 * d, 4 * d, paint)
         paint.clearShadowLayer()
 
+        // kenop berpendar; saat digeser muncul riak yang melebar
+        paint.color = -1
+        canvas.drawCircle(w / 2, y, if (dragging) 6 * d else 4.5f * d, paint)
+        val since = SystemClock.uptimeMillis() - touchedAt
+        if (dragging || since < 450) {
+            val wave = (SystemClock.uptimeMillis() % 600) / 600f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f * d
+            paint.color = fill
+            paint.alpha = (150 * (1 - wave)).toInt()
+            canvas.drawCircle(w / 2, y, (6 + 8 * wave) * d, paint)
+            paint.style = Paint.Style.FILL
+            postInvalidateOnAnimation()
+        }
+
         paint.color = color
         paint.textSize = 10 * d
         paint.textAlign = Paint.Align.CENTER
@@ -315,6 +341,7 @@ class VolumeView(context: Context, color: Int) : View(context) {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (part * maxVolume() + 0.5f).toInt(), 0)
         dragging = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
         scaleX = if (dragging) 1.1f else 1f
+        touchedAt = SystemClock.uptimeMillis()
         invalidate()
         return true
     }

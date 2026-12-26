@@ -17,10 +17,11 @@ import android.webkit.WebViewClient
 class BuddyView(context: Context, private var dark: Boolean, private var cardWidthDp: Float) : WebView(context) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var loaded = false
+    private var sent = ""
     private val poll = object : Runnable {
         override fun run() {
             push()
-            postDelayed(this, 700)
+            postDelayed(this, 120) // cepat, supaya reaksi volume langsung terasa
         }
     }
 
@@ -44,7 +45,12 @@ class BuddyView(context: Context, private var dark: Boolean, private var cardWid
     private fun push() {
         val level = audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 /
             audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        js("buddy.state($dark,${audio.isMusicActive},$level)")
+        val next = "buddy.state($dark,${audio.isMusicActive},$level)"
+        // kirim hanya kalau berubah
+        if (loaded && next != sent) {
+            sent = next
+            js(next)
+        }
     }
 
     /** Turun bersembunyi di balik kartu jam. */

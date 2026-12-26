@@ -363,7 +363,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         val column = slotView.parent as ViewGroup
         val music = MusicView(this, fg)
         column.addView(music, column.indexOfChild(slotView) + 1,
-            LinearLayout.LayoutParams(-1, dp(62)).apply { topMargin = dp(4) })
+            LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(4) })
         val grid = r.findViewById<GridLayout>(R.id.grid)
         fillGrid(r, grid, fg)
         // batasi tinggi daftar; sisanya bisa di-scroll
