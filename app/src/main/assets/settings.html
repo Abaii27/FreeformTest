@@ -344,7 +344,10 @@ glass.onchange=()=>{if(glass.checked!==app.classList.contains('dark'))swap();the
 const seg=[...row('Mode di panel').querySelectorAll('.seg button')];
 const paintSeg=on=>{seg[0].parentNode.classList.toggle('right',on);seg.forEach((b,i)=>b.setAttribute('aria-pressed',(i===1)===on))};
 seg.forEach((b,i)=>b.onclick=()=>{paintSeg(i===1);A.set('pet',i)});
-const status={overlay:'Izin overlay',shizuku:'Shizuku',battery:'Optimasi baterai',freeform:'Dukungan freeform',notif:'Notifikasi panel'};
+// baris baru disalin dari baris izin yang sudah ada
+{const base=row('Izin overlay'),copy=base.cloneNode(true);copy.querySelector('b').textContent='Penjaga handle';
+ const note=copy.querySelector('small');if(note)note.textContent='Aksesibilitas, tahan Clear RAM';base.parentNode.append(copy)}
+const status={a11y:'Penjaga handle',overlay:'Izin overlay',shizuku:'Shizuku',battery:'Optimasi baterai',freeform:'Dukungan freeform',notif:'Notifikasi panel'};
 for(const k in status)row(status[k]).onclick=()=>A.tap(k);
 row('Isi di bawah jam').onclick=()=>A.tap('slot');
 app.querySelector('.btn').onclick=()=>A.tap('reset');
