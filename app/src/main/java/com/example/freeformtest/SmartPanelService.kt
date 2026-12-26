@@ -374,6 +374,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         fun startDocking() {
             docking = true
             closeSubs(r)
+        buddy?.hide()
             // panel mengecil ke arah jari; jendelanya tetap ada agar sentuhan tidak putus
             p.animate().cancel()
             p.pivotX = p.width / 2f; p.pivotY = 0f
@@ -409,7 +410,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
             }
             true
         }
-        attachMascot(r, p)
+        attachBuddy(r, p)
 
         val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
         if (blur) lp.blurBehindRadius = 80
@@ -428,6 +429,7 @@ p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
         val r = root ?: return
         root = null
         main.removeCallbacks(dockTimeout)
+        buddy?.hide()
         removeDock()
         handle?.alpha = 1f
         applyHandleSize()
@@ -703,6 +705,69 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             view.alpha = p.alpha
             tab.alpha = p.alpha
             true
+        }
+    }
+
+    private var buddy: BuddyView? = null
+    private val sfx by lazy { MascotSfx(this) }
+
+    /** Maskot di atas kartu jam; ketuk kepalanya untuk ganti tema. Free Roam tetap seperti semula. */
+    private fun attachBuddy(r: FrameLayout, p: View) {
+        buddy = null
+        if (!prefs().getBoolean("mascot", true) || petWanted()) return
+        val dark = !prefs().getBoolean("light", true)
+        val bubble = r.findViewById<View>(R.id.bubbleClock)
+        val card = dp(panelWidth()) - dp(12)
+        val density = resources.displayMetrics.density
+        val view = runCatching { BuddyView(this, dark, card / density) }.getOrNull() ?: return
+        val head = View(this)
+        head.contentDescription = "Ganti tema terang atau gelap"
+        head.setOnClickListener { swapTheme(p) }
+        r.addView(view, FrameLayout.LayoutParams(card * 6 / 5, card, Gravity.TOP or Gravity.LEFT))
+        r.addView(head, FrameLayout.LayoutParams(card / 3, card / 4, Gravity.TOP or Gravity.LEFT))
+        buddy = view
+        r.viewTreeObserver.addOnPreDrawListener {
+            val left = p.left + p.translationX + bubble.left
+            val top = p.top + p.translationY + bubble.top
+            view.translationX = left - card * 0.1f
+            view.translationY = top - card * 0.6f
+            head.translationX = left + card / 3f
+            head.translationY = top - card / 4f
+            view.alpha = p.alpha
+            true
+        }
+    }
+
+    private fun swapTheme(p: View) {
+        if (p.width == 0 || p.height == 0) return
+        val old = Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888)
+        p.draw(android.graphics.Canvas(old))
+        val light = !prefs().getBoolean("light", true)
+        prefs().edit().putBoolean("light", light).apply()
+        sfx.play(!light)
+
+        root?.let { runCatching { wm.removeViewImmediate(it) } }
+        root = null
+        showPanel()
+        val r = root as? ViewGroup ?: return
+        val fresh = r.findViewById<View>(R.id.panel)
+        fresh.animate().cancel()
+        fresh.translationX = 0f
+        val cover = WaveCover(this, old)
+        r.addView(cover, FrameLayout.LayoutParams(old.width, old.height, Gravity.TOP or Gravity.LEFT))
+        cover.post {
+            cover.translationX = fresh.left.toFloat()
+            cover.translationY = fresh.top.toFloat()
+        }
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 850
+            addUpdateListener { cover.progress = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    r.removeView(cover)
+                }
+            })
+            start()
         }
     }
 
