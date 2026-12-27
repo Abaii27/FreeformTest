@@ -31,6 +31,22 @@
             android:layout_marginTop="4dp" android:gravity="center" android:maxLines="2" android:ellipsize="end"
             android:padding="6dp" android:textSize="11sp" android:visibility="gone" />
 
+        <LinearLayout android:id="@+id/quickRow" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:orientation="horizontal">
+            <LinearLayout android:id="@+id/btnShot" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1"
+                android:layout_marginStart="0dp" android:gravity="center">
+                <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_bar_shot" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:maxLines="1" android:text="Tangkap" android:textSize="11sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/btnRecord" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1"
+                android:layout_marginStart="4dp" android:gravity="center">
+                <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/ic_bar_record" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:maxLines="1" android:text="Rekam" android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
         <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="4dp" android:overScrollMode="ifContentScrolls" android:scrollbars="none"
             android:fadingEdgeLength="16dp" android:requiresFadingEdge="vertical">
@@ -62,12 +78,24 @@
     <!-- Sub-panel: untuk menambah tombol, salin satu baris di dalamnya -->
     <LinearLayout android:id="@+id/subTools" android:layout_width="140dp" android:layout_height="wrap_content"
         android:clickable="true" android:orientation="vertical" android:padding="4dp" android:visibility="gone">
-        <LinearLayout android:id="@+id/btnRecord" android:layout_width="match_parent" android:layout_height="34dp"
-            android:layout_marginTop="1.5dp" android:layout_marginBottom="1.5dp" android:gravity="center_vertical"
-            android:paddingStart="9dp" android:paddingEnd="9dp">
-            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_bar_record" />
+        <LinearLayout android:id="@+id/btnBlur" android:layout_width="match_parent" android:layout_height="34dp"
+            android:gravity="center_vertical" android:paddingStart="9dp" android:paddingEnd="9dp">
+            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_bar_tune" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="7dp" android:text="Blur" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowBlurSlider" android:layout_width="match_parent" android:layout_height="34dp"
+            android:gravity="center_vertical" android:visibility="gone">
+            <SeekBar android:id="@+id/seekBlur" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:max="100" android:contentDescription="Kekuatan blur" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/btnLiquid" android:layout_width="match_parent" android:layout_height="34dp"
+            android:gravity="center_vertical" android:paddingStart="9dp" android:paddingEnd="9dp">
+            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_row_glass" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:layout_marginStart="7dp" android:maxLines="1" android:text="Rekam layar" android:textSize="12sp" />
+                android:layout_marginStart="7dp" android:maxLines="1" android:text="Liquid Glass" android:textSize="12sp" />
+            <TextView android:id="@+id/txtLiquidState" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="11sp" android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout android:id="@+id/btnRecPause" android:layout_width="match_parent" android:layout_height="34dp"
             android:layout_marginTop="1.5dp" android:layout_marginBottom="1.5dp" android:gravity="center_vertical"
@@ -83,28 +111,10 @@
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="7dp" android:maxLines="1" android:text="Kapsul timer" android:textSize="12sp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/btnShot" android:layout_width="match_parent" android:layout_height="34dp"
-            android:layout_marginTop="1.5dp" android:layout_marginBottom="1.5dp" android:gravity="center_vertical"
-            android:paddingStart="9dp" android:paddingEnd="9dp">
-            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_bar_shot" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:layout_marginStart="7dp" android:maxLines="1" android:text="Tangkap layar" android:textSize="12sp" />
-        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/subControl" android:layout_width="140dp" android:layout_height="wrap_content"
         android:clickable="true" android:orientation="vertical" android:padding="4dp" android:visibility="gone">
-        <LinearLayout android:id="@+id/btnBlur" android:layout_width="match_parent" android:layout_height="34dp"
-            android:gravity="center_vertical" android:paddingStart="9dp" android:paddingEnd="9dp">
-            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_bar_tune" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="7dp" android:text="Blur" android:textSize="12sp" />
-        </LinearLayout>
-        <LinearLayout android:id="@+id/rowBlurSlider" android:layout_width="match_parent" android:layout_height="34dp"
-            android:gravity="center_vertical" android:visibility="gone">
-            <SeekBar android:id="@+id/seekBlur" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:max="100" android:contentDescription="Kekuatan blur" />
-        </LinearLayout>
         <LinearLayout android:id="@+id/btnFloat" android:layout_width="match_parent" android:layout_height="34dp"
             android:layout_marginTop="1.5dp" android:layout_marginBottom="1.5dp" android:gravity="center_vertical"
             android:paddingStart="9dp" android:paddingEnd="9dp">
