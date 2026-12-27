@@ -112,6 +112,8 @@ class MainActivity : Activity() {
             .put("battery", getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
             .put("freeform", freeform)
             .put("a11y", PanelAccessibilityService.isEnabled(this))
+            .put("gemini", !p.getString("gemini_key", "").isNullOrEmpty())
+            .put("groq", !p.getString("groq_key", "").isNullOrEmpty())
             .put("notif", getSystemService(NotificationManager::class.java).areNotificationsEnabled())
             .put("slot", SLOT_NAMES[p.getInt("slot", 0).coerceIn(0, SLOT_NAMES.size - 1)])
             .put("handle_len", handleLength())
@@ -164,6 +166,7 @@ class MainActivity : Activity() {
                 toast("Pilih Penjaga handle Smart Panel, lalu aktifkan")
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
+            "gemini", "groq" -> editKey("${key}_key")
             "notif" -> startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             )
@@ -206,6 +209,21 @@ class MainActivity : Activity() {
                 if (which == 3) editNote()
             }
             .show()
+    }
+
+    private fun editKey(name: String) {
+        val input = EditText(this).apply {
+            setText(prefs().getString(name, ""))
+            hint = "Tempel API key"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this).setTitle(if (name == "gemini_key") "Gemini API Key" else "Groq API Key").setView(input)
+            .setPositiveButton("Simpan") { _, _ ->
+                prefs().edit().putString(name, input.text.toString().trim()).apply()
+                refresh()
+            }
+            .setNegativeButton("Batal", null).show()
     }
 
     private fun editNote() {

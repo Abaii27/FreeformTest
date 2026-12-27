@@ -41,6 +41,14 @@ class SmartPanelService : Service() {
     private val spring = PathInterpolator(0.34f, 1.5f, 0.5f, 1f)
     private val virtualWindow by lazy { VirtualWindow(this) }
     private lateinit var picker: AppPicker
+    private val secondWindow by lazy { VirtualWindow(this).also { it.offset = dp(36) } }
+    private val webWindow by lazy { WebWindow(this) }
+    private val aiChat by lazy {
+        AiChat(this, { url ->
+            if (virtualWindow.isOpen && secondWindow.isOpen) secondWindow.close() // maksimal 2 jendela
+            webWindow.open(url)
+        }) { done -> shootForAi(done) }
+    }
     private val preview by lazy { ScreenshotPreview(this) }
     private var capturing = false
 private fun isLeft() = prefs().getBoolean("panel_left", false)
@@ -477,6 +485,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         }
         attachBuddy(r, p)
         addGrabBar(r, p, drag, fg)
+        addAiButton(r, p)
         attachVolume(r, p, music, fg)
 
         val lp = params(-1, -1, if (blur) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
@@ -497,6 +506,7 @@ p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
     private fun hidePanel() {
         val r = root ?: return
         root = null
+        aiChat.close()
         main.removeCallbacks(dockTimeout)
         buddy?.hide()
         removeDock()
@@ -1016,6 +1026,83 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         }
     }
 
+    /** Ikon sparkle di kanan maskot: ketuk 1x chat, 2x pilih AI. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun addAiButton(r: FrameLayout, p: View) {
+        val button = TextView(this).apply {
+            text = "✦"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(if (prefs().getBoolean("light", true)) 0xFF1B1F2A.toInt() else -1)
+            contentDescription = "Asisten AI"
+            elevation = dp(15).toFloat()
+            outlineProvider = null
+        }
+        // area chat: kanan slider volume, dari atas panel sampai bawah tombol Rekam
+        fun area(): android.graphics.Rect {
+            val at = IntArray(2)
+            p.getLocationOnScreen(at)
+            val row = IntArray(2)
+            val quick = r.findViewById<View>(R.id.quickRow)
+            quick.getLocationOnScreen(row)
+            val gap = dp(46)
+            val space = if (isLeft()) screenW() - (at[0] + p.width + gap) else at[0] - gap
+            val width = minOf(space - dp(4), dp(300))
+            val left = if (isLeft()) at[0] + p.width + gap else at[0] - gap - width
+            return android.graphics.Rect(left, at[1], left + width, row[1] + quick.height)
+        }
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (aiChat.shown) aiChat.close() else aiChat.show(area())
+                return true
+            }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val box = area()
+                aiChat.choose(box.left, box.top, box.width(), listOf(
+                    "Gemini\nCocok untuk baca tangkapan layar (screenshot), gambar, dan pertanyaan detail.",
+                    "Groq\nSuper cepat untuk chat teks, merangkum, dan terjemahan bahasa."
+                )) { pick ->
+                    prefs().edit().putString("ai", if (pick == 1) "groq" else "gemini").apply()
+                    aiChat.show(area())
+                }
+                return true
+            }
+        })
+        button.setOnTouchListener { _, e -> detector.onTouchEvent(e) }
+        r.addView(button, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.LEFT))
+        r.viewTreeObserver.addOnPreDrawListener {
+            button.translationX = p.left + p.translationX + p.width - dp(34)
+            button.translationY = p.top + p.translationY + dp(24)
+            button.alpha = p.alpha
+            true
+        }
+    }
+
+    /** Sembunyikan panel sebentar, tangkap layar, kembalikan sebagai JPEG base64. */
+    private fun shootForAi(done: (String?) -> Unit) {
+        if (!Shell.ready()) { toast("Tangkap layar perlu Shizuku"); done(null); return }
+        val panel = root
+        panel?.visibility = View.INVISIBLE
+        aiChat.setVisible(false)
+        main.postDelayed({
+            Thread {
+                val data = capture()?.let { full ->
+                    val scale = minOf(1f, 1024f / maxOf(full.width, full.height))
+                    val small = Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true)
+                    val out = java.io.ByteArrayOutputStream()
+                    small.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                    android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+                }
+                main.post {
+                    panel?.visibility = View.VISIBLE
+                    aiChat.setVisible(true)
+                    done(data)
+                }
+            }.start()
+        }, 150)
+    }
+
     /** Area opsional di bawah jam, dipilih di halaman pengaturan. */
     private fun fillSlot(view: TextView) {
         val text = when (prefs().getInt("slot", 0)) {
@@ -1183,7 +1270,12 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             return
         }
 
-        if (!virtualWindow.open(intent.component!!)) startActivity(intent)
+        val target = intent.component!!
+        val window = if (!virtualWindow.isOpen || virtualWindow.holds(target)) virtualWindow else {
+            webWindow.close()
+            secondWindow
+        }
+        if (!window.open(target)) startActivity(intent)
     }
 
 private fun screenshot() {
@@ -1264,6 +1356,7 @@ private fun toggleScreenRecord() {
         rebuildOverlay()
         pet?.onScreenChanged()
         virtualWindow.onScreenChanged()
+        secondWindow.onScreenChanged()
         // sebagian ROM terlambat memperbarui ukuran layar saat rotasi
         main.postDelayed({ ensureHandle(); pet?.onScreenChanged() }, 400)
     }
@@ -1273,6 +1366,9 @@ private fun toggleScreenRecord() {
         scheduleRestart(2_000) // tidak melakukan apa-apa kalau panel sengaja dimatikan
         runCatching { unregisterReceiver(screenReceiver) }
         virtualWindow.destroy()
+        secondWindow.destroy()
+        webWindow.close()
+        aiChat.close()
         main.removeCallbacksAndMessages(null)
         removeDock()
         mascot?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }

@@ -49,6 +49,11 @@ class VirtualWindow(private val context: Context) {
         }
     }
 
+    /** Geseran posisi awal untuk jendela kedua. */
+    var offset = 0
+    val isOpen get() = root != null
+    fun holds(target: ComponentName) = isOpen && component?.packageName == target.packageName
+
     fun open(target: ComponentName): Boolean {
         close()
         val ready = runCatching {
@@ -132,10 +137,10 @@ class VirtualWindow(private val context: Context) {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             // sisi kiri; di portrait sedikit di bawah bagian atas
-            x = 0
+            x = offset
             // tanpa animasi keluar bawaan sistem, supaya tidak berkedip saat ditutup
             windowAnimations = 0
-            y = if (landscape) dp(4) else (screen.height() * 0.09f).toInt()
+            y = (if (landscape) dp(4) else (screen.height() * 0.09f).toInt()) + offset
         }
 
         val pm = context.packageManager
