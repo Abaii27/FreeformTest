@@ -84,6 +84,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
         goForeground()
         if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         scheduleRestart(60_000)
+        startGuard()
         if (i?.action == BootReceiver.ACTION_RESTART) {
             // denyut berkala: cukup periksa pegangan, jangan ubah apa pun
             checkHandle()
@@ -157,6 +158,28 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         scheduleRestart(1_000)
+    }
+
+    private var guardStarted = false
+
+    /**
+     * Penjaga di proses shell Shizuku (tidak ikut tersapu pembersih memori):
+     * tiap 2 detik, kalau proses aplikasi mati, BootReceiver dipanggil lagi.
+     */
+    private fun startGuard() {
+        if (guardStarted || !Shell.ready()) return
+        guardStarted = true
+        val pid = "/data/local/tmp/smartpanel_guard.pid"
+        val script = "kill \$(cat $pid) 2>/dev/null; setsid sh -c 'echo \$\$ > $pid; " +
+            "while true; do sleep 2; pidof $packageName >/dev/null || " +
+            "am broadcast -f 32 -a $packageName.RESTART -n $packageName/.BootReceiver >/dev/null; done' " +
+            ">/dev/null 2>&1 </dev/null &"
+        Thread { guardStarted = Shell.run("sh", "-c", script) }.start()
+    }
+
+    private fun stopGuard() {
+        if (!Shell.ready()) return
+        Thread { Shell.run("sh", "-c", "kill \$(cat /data/local/tmp/smartpanel_guard.pid) 2>/dev/null") }.start()
     }
 
     /** Alarm cadangan: kalau proses dimatikan, service dinyalakan lagi. */
@@ -395,7 +418,7 @@ val plp = p.layoutParams as FrameLayout.LayoutParams
         grid.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // sisakan ruang untuk header dan bar bawah supaya keduanya selalu terlihat
-        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(236) - (header - dp(22)) - (cardHeight - dp(44)))
+        val maxList = minOf((screenH() * 0.36f).toInt(), screenH() - plp.topMargin - dp(274) - (header - dp(22)) - (cardHeight - dp(44)))
             .coerceAtLeast(dp(84))
         val scroll = r.findViewById<ScrollView>(R.id.scroll)
         scroll.layoutParams = scroll.layoutParams.also { it.height = minOf(grid.measuredHeight, maxList) }
@@ -843,7 +866,8 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val ink = (if (dark) 0xFFF2F4F8 else 0xFF1B1F2A).toInt()
         val sub = (if (dark) 0xFFA5ABBD else 0xFF596074).toInt()
         val density = resources.displayMetrics.density
-        fun glass(radius: Int, card: Boolean = false) = GlassDrawable(dark, dp(radius).toFloat(), density, card)
+        fun glass(radius: Int, card: Boolean = false) =
+            GlassDrawable(dark, dp(radius).toFloat(), density, card, liquidOn())
         fun ripple(radius: Int) = RippleDrawable(ColorStateList.valueOf(0x33808080), glass(radius, true), null)
         val tint = ColorStateList.valueOf(ink)
 
@@ -855,7 +879,20 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             val card = r.findViewById<View>(id)
             card.background = glass(20, true)
         }
-        r.findViewById<TextView>(R.id.date).setTextColor(sub)
+        r.findViewById<TextView>(R.id.date).apply {
+            setTextColor(sub)
+            // senada dengan jam dot-matrix
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.14f
+        }
+        for (id in intArrayOf(R.id.btnShot, R.id.btnRecord)) {
+            val button = r.findViewById<ViewGroup>(id)
+            button.background = ripple(14)
+            (button.getChildAt(0) as ImageView).imageTintList = tint
+            (button.getChildAt(1) as TextView).setTextColor(ink)
+            press(button)
+        }
+        r.findViewById<TextView>(R.id.txtLiquidState).text = if (liquidOn()) "On" else "Off"
         r.findViewById<TextView>(R.id.slot).setTextColor(ink)
 
         val grid = r.findViewById<ViewGroup>(R.id.grid)
@@ -896,19 +933,25 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     }
 
     private fun blurStrength() = prefs().getInt("blur", 55)
-    private fun blurRadius() = dp(blurStrength()) * 7 / 10 + 1
+    private fun blurRadius() = dp(blurStrength()) * 11 / 10 + 1
+    private fun liquidOn() = prefs().getBoolean("liquid", false)
 
     /** Makin kuat blur, makin tembus kacanya. */
     private fun applyGlass(p: View) {
         val v = blurStrength()
         (p.background as? GlassDrawable)?.opacity =
-            if (wm.isCrossWindowBlurEnabled) (95 - v * 0.55f) / 100f else (97 - v * 0.12f) / 100f
+            if (liquidOn()) 0.34f
+            else if (wm.isCrossWindowBlurEnabled) (95 - v * 0.75f) / 100f else (98 - v * 0.5f) / 100f
     }
 
     private fun setupBlurRows(r: FrameLayout) {
         val slider = r.findViewById<android.widget.SeekBar>(R.id.seekBlur)
         val row = r.findViewById<View>(R.id.rowBlurSlider)
         slider.progress = blurStrength()
+        r.findViewById<View>(R.id.btnLiquid).setOnClickListener {
+            prefs().edit().putBoolean("liquid", !liquidOn()).apply()
+            skin(r)
+        }
         r.findViewById<View>(R.id.btnBlur).setOnClickListener {
             row.visibility = if (row.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
@@ -1207,6 +1250,7 @@ private fun toggleScreenRecord() {
     }
 
     override fun onDestroy() {
+        if (!prefs().getBoolean("enabled", false)) stopGuard()
         scheduleRestart(2_000) // tidak melakukan apa-apa kalau panel sengaja dimatikan
         runCatching { unregisterReceiver(screenReceiver) }
         virtualWindow.destroy()

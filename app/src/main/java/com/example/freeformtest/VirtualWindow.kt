@@ -99,7 +99,17 @@ class VirtualWindow(private val context: Context) {
 
         val card = LayoutInflater.from(context).inflate(R.layout.virtual_window, FrameLayout(context), false)
         // ruang di sekeliling kartu untuk bayangan lembut
-        val view = FrameLayout(context).apply {
+        focusedInside = true
+        ghost = 1f
+        val view = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) focusedInside = true
+                // sentuhan di luar saat keyboard belum muncul = fokus pindah ke luar
+                else if (e.actionMasked == MotionEvent.ACTION_OUTSIDE && !keyboardShown) focusedInside = false
+                applyGhost(this)
+                return super.dispatchTouchEvent(e)
+            }
+        }.apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             clipToPadding = false
             addView(card)
@@ -118,6 +128,7 @@ class VirtualWindow(private val context: Context) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -243,6 +254,7 @@ class VirtualWindow(private val context: Context) {
 
         wm.addView(view, params)
         root = view
+        watchKeyboard(view)
         // animasi morph: mekar dari ikon kecil
         view.alpha = 0f
         view.scaleX = 0.2f
@@ -252,6 +264,33 @@ class VirtualWindow(private val context: Context) {
     }
 
     private var onResizeNeeded: () -> Unit = {}
+
+    private var focusedInside = true
+    private var keyboardShown = false
+    private var ghost = 1f
+
+    /** Mengetik di luar jendela: jendela jadi tembus pandang. */
+    private fun applyGhost(view: View) {
+        val target = if (keyboardShown && !focusedInside) 0.35f else 1f
+        if (target == ghost) return
+        ghost = target
+        view.animate().alpha(target).setStartDelay(0).setDuration(280)
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
+    }
+
+    private fun watchKeyboard(view: View) {
+        Thread {
+            while (root === view) {
+                val output = Shell.bytes("sh", "-c", "dumpsys input_method | grep -m1 mInputShown")
+                val shown = output != null && String(output).contains("mInputShown=true")
+                view.post {
+                    keyboardShown = shown
+                    if (root === view) applyGhost(view)
+                }
+                Thread.sleep(600)
+            }
+        }.start()
+    }
 
     /** Layar diputar: jendela disesuaikan tanpa mengubah rasionya. */
     fun onScreenChanged() {

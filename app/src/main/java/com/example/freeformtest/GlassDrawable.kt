@@ -2,13 +2,17 @@ package com.example.freeformtest
 
 import android.graphics.*
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** Kaca sesuai smart-panel-desain.html: isi --bg/--card, garis --edge, kilau, dan pendar aksen. */
 class GlassDrawable(
     private val dark: Boolean,
     private val radius: Float,
     private val density: Float,
-    private val card: Boolean = false
+    private val card: Boolean = false,
+    private val liquid: Boolean = false
 ) : Drawable() {
     /** 0..1, hanya untuk kaca panel. */
     var opacity = 0.9f
@@ -23,6 +27,7 @@ class GlassDrawable(
         paint.style = Paint.Style.FILL
         paint.shader = null
         paint.color = when {
+            card && liquid -> if (dark) 0x801E2433.toInt() else 0x80FFFFFF.toInt()
             card -> if (dark) 0xE61E2433.toInt() else 0xC7F1F1F4.toInt()
             else -> ((opacity * 255).toInt() shl 24) or (if (dark) 0x141720 else 0xE2E4EA)
         }
@@ -47,6 +52,8 @@ class GlassDrawable(
             paint.shader = null
         }
 
+        if (liquid && !card) bubbles(canvas, box)
+
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
         paint.shader = LinearGradient(
@@ -68,6 +75,31 @@ class GlassDrawable(
             val tile = Bitmap.createBitmap(pixels, 96, 96, Bitmap.Config.ARGB_8888)
             BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         }
+    }
+
+    private val redraw = Runnable { invalidateSelf() }
+
+    /** Gelembung lembut yang naik pelan. */
+    private fun bubbles(canvas: Canvas, box: RectF) {
+        val t = SystemClock.uptimeMillis() / 1000f
+        for (i in 0 until 8) {
+            val rise = (t * (0.035f + i % 3 * 0.014f) + i * 0.137f) % 1f
+            val r = (4 + i * 5 % 11) * density
+            val x = box.left + box.width() * (0.12f + i * 0.31f % 0.76f) + sin(t + i) * 5 * density
+            val y = box.bottom - rise * box.height()
+            val fade = (sin(rise * PI.toFloat()) * 255).toInt().coerceIn(0, 255)
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(fade / 9, 255, 255, 255)
+            canvas.drawCircle(x, y, r, paint)
+            paint.color = Color.argb(fade * 2 / 3, 255, 255, 255)
+            canvas.drawCircle(x - r * 0.35f, y - r * 0.35f, r * 0.16f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density
+            paint.color = Color.argb(fade / 2, 255, 255, 255)
+            canvas.drawCircle(x, y, r, paint)
+        }
+        paint.style = Paint.Style.FILL
+        scheduleSelf(redraw, SystemClock.uptimeMillis() + 16)
     }
 
     override fun getOutline(outline: Outline) {

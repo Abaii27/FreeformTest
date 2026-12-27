@@ -92,9 +92,12 @@ class MusicView(context: Context, color: Int) : View(context) {
     private var checkedAt = 0L
     /** Dipanggil setiap status putar diperiksa; dipakai untuk memunculkan slider volume. */
     var onPlaying: (Boolean) -> Unit = {}
+    private var lastPlayed = 0L
     private val d = resources.displayMetrics.density
     private val poll = object : Runnable {
         override fun run() {
+            checkedAt = 0L
+            refresh()
             invalidate()
             postDelayed(this, 700)
         }
@@ -124,6 +127,9 @@ class MusicView(context: Context, color: Int) : View(context) {
         playing = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
         val now2 = playing
         post { onPlaying(now2) }
+        // tanpa izin kartu tetap tampil supaya bisa diketuk; setelah jeda bertahan 15 detik
+        if (playing) lastPlayed = now
+        visibility = if (!allowed || playing || (lastPlayed > 0 && now - lastPlayed < 15_000)) VISIBLE else GONE
     }
 
     override fun onDraw(canvas: Canvas) {
