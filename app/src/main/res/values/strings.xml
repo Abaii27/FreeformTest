@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Smart Panel</string>
-    <string name="accessibility_description">Menjaga pegangan Smart Panel tetap hidup setelah memori dibersihkan. Layanan ini tidak membaca isi layar.</string>
+    <string name="accessibility_description">Menjaga pegangan Smart Panel tetap hidup, dan membaca posisi kolom teks yang sedang diketik supaya jendela mengambang bisa menyingkir. Teksnya tidak disimpan atau dikirim.</string>
 </resources>
