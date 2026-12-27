@@ -34,6 +34,13 @@ class LensSpring(private val lens: View) : Choreographer.FrameCallback {
         }
     }
 
+    /** Ikuti jari; membatalkan pemudaran yang sedang berjalan. */
+    fun follow(newX: Float, newY: Float) {
+        lens.animate().cancel()
+        lens.alpha = 1f
+        moveTo(newX, newY)
+    }
+
     fun hide() {
         lens.animate().cancel()
         lens.animate().alpha(0f).setStartDelay(250).setDuration(220)

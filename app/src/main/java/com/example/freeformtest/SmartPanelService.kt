@@ -885,6 +885,9 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
             letterSpacing = 0.14f
         }
+        r.findViewById<View>(R.id.lens).background =
+            GlassDrawable(dark, dp(18).toFloat(), density, card = true, liquid = true)
+        virtualWindow.applyStyle()
         for (id in intArrayOf(R.id.btnShot, R.id.btnRecord)) {
             val button = r.findViewById<ViewGroup>(id)
             button.background = ripple(14)
@@ -959,6 +962,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             override fun onProgressChanged(s: android.widget.SeekBar, value: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 prefs().edit().putInt("blur", value).apply()
+                virtualWindow.applyStyle()
                 applyGlass(r.findViewById(R.id.panel))
                 val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
                 if (wm.isCrossWindowBlurEnabled) {
@@ -1036,6 +1040,16 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val scroll = r.findViewById<ScrollView>(R.id.scroll)
         val itemWidth = (dp(panelWidth()) - dp(12)) / 2
         val iconSize = dp(40) * panelWidth() / 156
+        // saat digulir, ScrollView mengambil sentuhan: kapsul tetap mengikuti dari sini
+        val follower = LensSpring(lens)
+        scroll.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_MOVE && lens.width > 0) {
+                follower.follow(e.x - lens.width / 2f, e.y + scroll.scrollY - lens.height / 2f)
+            } else if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                follower.hide()
+            }
+            false
+        }
         for (pkg in panelApps()) {
             // nama & ikon disimpan supaya panel berikutnya langsung tampil
             val cached = appCache[pkg] ?: runCatching {
@@ -1129,8 +1143,13 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
                 } else if (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop) {
                     moved = true
                     main.removeCallbacks(hold)
+                    val at = IntArray(2)
+                    grid.getLocationOnScreen(at)
+                    bubble.follow(
+                        e.rawX - at[0] + grid.left - lens.width / 2f,
+                        e.rawY - at[1] + grid.top - lens.height / 2f
+                    )
                     enlarge(item, 1f)
-                    hideLens()
                 }
                 MotionEvent.ACTION_UP -> {
                     main.removeCallbacks(hold)

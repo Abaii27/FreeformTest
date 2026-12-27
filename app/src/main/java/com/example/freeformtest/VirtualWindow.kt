@@ -101,6 +101,7 @@ class VirtualWindow(private val context: Context) {
         // ruang di sekeliling kartu untuk bayangan lembut
         focusedInside = true
         ghost = 1f
+        hidden = false
         val view = object : FrameLayout(context) {
             override fun dispatchTouchEvent(e: MotionEvent): Boolean {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) focusedInside = true
@@ -115,13 +116,10 @@ class VirtualWindow(private val context: Context) {
             addView(card)
         }
         val blurOk = wm.isCrossWindowBlurEnabled
-        card.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(if (blurOk) 0xCC141720.toInt() else 0xEB141720.toInt())
-            cornerRadius = dp(24).toFloat()
-        }
+        frame = card
+        applyStyle()
         card.elevation = dp(7).toFloat()
         card.clipToOutline = true
-        card.foreground = context.getDrawable(R.drawable.window_frame)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -270,12 +268,62 @@ class VirtualWindow(private val context: Context) {
     private var ghost = 1f
 
     /** Mengetik di luar jendela: jendela jadi tembus pandang. */
+    private var area: android.graphics.Rect? = null
+    private var hidden = false
+    private var frame: View? = null
+
+    /** Menyingkir hanya kalau jendela menimpa baris yang sedang diketik. */
     private fun applyGhost(view: View) {
-        val target = if (keyboardShown && !focusedInside) 0.35f else 1f
-        if (target == ghost) return
-        ghost = target
-        view.animate().alpha(target).setStartDelay(0).setDuration(280)
-            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
+        val outside = keyboardShown && !focusedInside
+        val covering = outside && area?.let { typing ->
+            val at = IntArray(2)
+            frame?.getLocationOnScreen(at)
+            val box = android.graphics.Rect(at[0], at[1], at[0] + (frame?.width ?: 0), at[1] + (frame?.height ?: 0))
+            android.graphics.Rect.intersects(box, typing)
+        } == true
+        if (covering != hidden) setHidden(view, covering)
+        // tanpa layanan aksesibilitas posisi ketikan tidak diketahui: cukup ditembuskan
+        val target = if (outside && !PanelAccessibilityService.connected) 0.35f else 1f
+        if (!hidden && target != ghost) {
+            ghost = target
+            view.animate().alpha(target).setStartDelay(0).setDuration(240).withEndAction(null).start()
+        }
+    }
+
+    private fun setHidden(view: View, hide: Boolean) {
+        hidden = hide
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        if (hide) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            params.alpha = 1f
+        }
+        runCatching { wm.updateViewLayout(view, params) }
+        ghost = 1f
+        view.animate().alpha(if (hide) 0f else 1f).setStartDelay(0).setDuration(200)
+            .withEndAction {
+                // opasitas jendela 0 supaya sentuhan benar-benar tembus (Android 12+)
+                if (hide && hidden) {
+                    params.alpha = 0f
+                    runCatching { wm.updateViewLayout(view, params) }
+                }
+            }.start()
+    }
+
+    /** Bingkai mengikuti saklar Liquid Glass dan slider Blur. */
+    fun applyStyle() {
+        val card = frame ?: return
+        val liquid = context.prefs().getBoolean("liquid", false)
+        val strength = context.prefs().getInt("blur", 55)
+        val alpha = if (liquid) 0x80 else 0xF2 - strength * 7 / 10
+        card.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor((alpha shl 24) or 0x141720)
+            cornerRadius = dp(24).toFloat()
+        }
+        card.foreground = if (liquid) {
+            GlassDrawable(true, dp(24).toFloat(), context.resources.displayMetrics.density, liquid = true, rimOnly = true)
+        } else context.getDrawable(R.drawable.window_frame)
     }
 
     private fun watchKeyboard(view: View) {
@@ -283,11 +331,13 @@ class VirtualWindow(private val context: Context) {
             while (root === view) {
                 val output = Shell.bytes("sh", "-c", "dumpsys input_method | grep -m1 mInputShown")
                 val shown = output != null && String(output).contains("mInputShown=true")
+                val typing = if (shown) PanelAccessibilityService.typingArea() else null
                 view.post {
                     keyboardShown = shown
+                    area = typing
                     if (root === view) applyGhost(view)
                 }
-                Thread.sleep(600)
+                Thread.sleep(350)
             }
         }.start()
     }

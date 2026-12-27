@@ -2,9 +2,6 @@ package com.example.freeformtest
 
 import android.graphics.*
 import android.graphics.drawable.Drawable
-import android.os.SystemClock
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** Kaca sesuai smart-panel-desain.html: isi --bg/--card, garis --edge, kilau, dan pendar aksen. */
 class GlassDrawable(
@@ -12,7 +9,8 @@ class GlassDrawable(
     private val radius: Float,
     private val density: Float,
     private val card: Boolean = false,
-    private val liquid: Boolean = false
+    private val liquid: Boolean = false,
+    private val rimOnly: Boolean = false
 ) : Drawable() {
     /** 0..1, hanya untuk kaca panel. */
     var opacity = 0.9f
@@ -24,6 +22,10 @@ class GlassDrawable(
 
     override fun draw(canvas: Canvas) {
         val box = RectF(bounds)
+        if (rimOnly) {
+            liquidLayers(canvas, box)
+            return
+        }
         paint.style = Paint.Style.FILL
         paint.shader = null
         paint.color = when {
@@ -52,7 +54,10 @@ class GlassDrawable(
             paint.shader = null
         }
 
-        if (liquid && !card) bubbles(canvas, box)
+        if (liquid) {
+            liquidLayers(canvas, box)
+            return
+        }
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
@@ -77,29 +82,52 @@ class GlassDrawable(
         }
     }
 
-    private val redraw = Runnable { invalidateSelf() }
-
-    /** Gelembung lembut yang naik pelan. */
-    private fun bubbles(canvas: Canvas, box: RectF) {
-        val t = SystemClock.uptimeMillis() / 1000f
-        for (i in 0 until 8) {
-            val rise = (t * (0.035f + i % 3 * 0.014f) + i * 0.137f) % 1f
-            val r = (4 + i * 5 % 11) * density
-            val x = box.left + box.width() * (0.12f + i * 0.31f % 0.76f) + sin(t + i) * 5 * density
-            val y = box.bottom - rise * box.height()
-            val fade = (sin(rise * PI.toFloat()) * 255).toInt().coerceIn(0, 255)
+    /** Kaca lengkung: kilau, bayangan dalam, tepi membias, dan rim spekular. */
+    private fun liquidLayers(canvas: Canvas, box: RectF) {
+        val d = density
+        val shape = Path().apply { addRoundRect(box, radius, radius, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(shape)
+        if (!rimOnly) {
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(fade / 9, 255, 255, 255)
-            canvas.drawCircle(x, y, r, paint)
-            paint.color = Color.argb(fade * 2 / 3, 255, 255, 255)
-            canvas.drawCircle(x - r * 0.35f, y - r * 0.35f, r * 0.16f, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = density
-            paint.color = Color.argb(fade / 2, 255, 255, 255)
-            canvas.drawCircle(x, y, r, paint)
+            paint.color = -1
+            paint.shader = LinearGradient(
+                box.left, box.top, box.right, box.bottom,
+                intArrayOf(0x52FFFFFF, 0x0AFFFFFF, 0x00FFFFFF, 0x30FFFFFF),
+                floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(box, paint)
+            paint.shader = null
         }
+        paint.style = Paint.Style.STROKE
+        // bayangan dalam di bawah-kanan dan cahaya dalam di atas-kiri (ketebalan kaca)
+        paint.strokeWidth = 8 * d
+        paint.maskFilter = BlurMaskFilter(6 * d, BlurMaskFilter.Blur.NORMAL)
+        paint.color = 0x52000000
+        canvas.drawRoundRect(box.left - 3 * d, box.top - 3 * d, box.right, box.bottom, radius, radius, paint)
+        paint.color = 0x66FFFFFF
+        canvas.drawRoundRect(box.left, box.top, box.right + 3 * d, box.bottom + 3 * d, radius, radius, paint)
+        paint.maskFilter = null
+        // pembiasan warna tipis di dekat tepi
+        paint.strokeWidth = 1.5f * d
+        for ((inset, color) in listOf(2.6f to 0x3366E0FF, 4.2f to 0x2EFF7AC8)) {
+            val i = inset * d
+            paint.color = color
+            canvas.drawRoundRect(box.left + i, box.top + i, box.right - i, box.bottom - i, radius - i, radius - i, paint)
+        }
+        canvas.restore()
+        // rim spekular: terang di sudut kiri-atas dan kanan-bawah
+        paint.strokeWidth = 1.4f * d
+        paint.color = -1
+        paint.shader = LinearGradient(
+            box.left, box.top, box.right, box.bottom,
+            intArrayOf(-1, 0x33FFFFFF, 0x1FFFFFFF, 0xE6FFFFFF.toInt()),
+            floatArrayOf(0f, 0.28f, 0.68f, 1f), Shader.TileMode.CLAMP
+        )
+        val half = 0.7f * d
+        canvas.drawRoundRect(box.left + half, box.top + half, box.right - half, box.bottom - half, radius, radius, paint)
+        paint.shader = null
         paint.style = Paint.Style.FILL
-        scheduleSelf(redraw, SystemClock.uptimeMillis() + 16)
     }
 
     override fun getOutline(outline: Outline) {
