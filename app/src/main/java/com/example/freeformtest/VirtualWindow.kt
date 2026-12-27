@@ -272,58 +272,58 @@ class VirtualWindow(private val context: Context) {
     private var hidden = false
     private var frame: View? = null
 
-    /** Menyingkir hanya kalau jendela menimpa baris yang sedang diketik. */
+    /** Saat menutupi baris yang diketik: jadi liquid glass tembus pandang, tetap terlihat. */
     private fun applyGhost(view: View) {
         val outside = keyboardShown && !focusedInside
-        val covering = outside && area?.let { typing ->
-            val at = IntArray(2)
-            frame?.getLocationOnScreen(at)
-            val box = android.graphics.Rect(at[0], at[1], at[0] + (frame?.width ?: 0), at[1] + (frame?.height ?: 0))
-            android.graphics.Rect.intersects(box, typing)
-        } == true
-        if (covering != hidden) setHidden(view, covering)
-        // tanpa layanan aksesibilitas posisi ketikan tidak diketahui: cukup ditembuskan
-        val target = if (outside && !PanelAccessibilityService.connected) 0.35f else 1f
-        if (!hidden && target != ghost) {
+        val covering = outside && if (PanelAccessibilityService.connected) {
+            area?.let { typing ->
+                val at = IntArray(2)
+                frame?.getLocationOnScreen(at)
+                val box = android.graphics.Rect(at[0], at[1], at[0] + (frame?.width ?: 0), at[1] + (frame?.height ?: 0))
+                android.graphics.Rect.intersects(box, typing)
+            } == true
+        } else true
+        if (covering != hidden) {
+            hidden = covering
+            applyStyle()
+        }
+        val target = if (covering) 0.42f else 1f
+        if (target != ghost) {
             ghost = target
-            view.animate().alpha(target).setStartDelay(0).setDuration(240).withEndAction(null).start()
+            view.animate().alpha(target).setStartDelay(0).setDuration(240).start()
         }
     }
 
-    private fun setHidden(view: View, hide: Boolean) {
-        hidden = hide
-        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
-        if (hide) {
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            params.alpha = 1f
-        }
-        runCatching { wm.updateViewLayout(view, params) }
-        ghost = 1f
-        view.animate().alpha(if (hide) 0f else 1f).setStartDelay(0).setDuration(200)
-            .withEndAction {
-                // opasitas jendela 0 supaya sentuhan benar-benar tembus (Android 12+)
-                if (hide && hidden) {
-                    params.alpha = 0f
-                    runCatching { wm.updateViewLayout(view, params) }
-                }
-            }.start()
-    }
-
-    /** Bingkai mengikuti saklar Liquid Glass dan slider Blur. */
+    /** Bingkai mengikuti tema, saklar Liquid Glass, dan slider Blur. */
     fun applyStyle() {
         val card = frame ?: return
-        val liquid = context.prefs().getBoolean("liquid", false)
+        val dark = !context.prefs().getBoolean("light", true)
+        val liquid = hidden || context.prefs().getBoolean("liquid", false)
         val strength = context.prefs().getInt("blur", 55)
-        val alpha = if (liquid) 0x80 else 0xF2 - strength * 7 / 10
+        val alpha = if (liquid) (if (dark) 0xA6 else 0x99) else 0xF2 - strength * 7 / 10
         card.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor((alpha shl 24) or 0x141720)
+            setColor((alpha shl 24) or (if (dark) 0x121317 else 0xEDEFF4))
             cornerRadius = dp(24).toFloat()
         }
+        val density = context.resources.displayMetrics.density
         card.foreground = if (liquid) {
-            GlassDrawable(true, dp(24).toFloat(), context.resources.displayMetrics.density, liquid = true, rimOnly = true)
+            GlassDrawable(dark, dp(24).toFloat(), density, liquid = true, rimOnly = true)
         } else context.getDrawable(R.drawable.window_frame)
+        val ink = if (dark) -1 else 0xFF1B1F2A.toInt()
+        fun tint(view: View) {
+            if (view is TextView && view.id != R.id.status) view.setTextColor(ink)
+            if (view is ViewGroup) for (i in 0 until view.childCount) tint(view.getChildAt(i))
+        }
+        tint(card)
+    }
+
+    // tema bisa diganti dari panel maupun halaman pengaturan
+    private val styleListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "light" || key == "liquid" || key == "blur") frame?.post { applyStyle() }
+    }
+
+    init {
+        context.prefs().registerOnSharedPreferenceChangeListener(styleListener)
     }
 
     private fun watchKeyboard(view: View) {

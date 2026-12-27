@@ -21,20 +21,29 @@ import rikka.shizuku.Shizuku
 /** Halaman pengaturan: desain assets/settings.html, logika tetap di Kotlin. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
-    private lateinit var sfx: MascotSfx
+    private var sfx: MascotSfx? = null
     private val onPermission = Shizuku.OnRequestPermissionResultListener { _, _ -> refresh() }
     private val onBinder = Shizuku.OnBinderReceivedListener { refresh() }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        sfx = MascotSfx(this)
+        // warna latar langsung sesuai tema, supaya tidak ada kilatan hitam saat halaman dimuat
+        val background = if (prefs().getBoolean("light", true)) 0xFFE8EBF1.toInt() else 0xFF101218.toInt()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
         web = WebView(this).apply {
             fitsSystemWindows = true
+            setBackgroundColor(background)
+            alpha = 0f
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) = refresh()
+                override fun onPageFinished(view: WebView, url: String) {
+                    refresh()
+                    view.animate().alpha(1f).setStartDelay(30).setDuration(160).start()
+                    // suara disiapkan setelah halaman tampil
+                    view.postDelayed({ if (!isDestroyed && sfx == null) sfx = MascotSfx(this@MainActivity) }, 300)
+                }
             }
             addJavascriptInterface(Bridge(), "Android")
             loadUrl("file:///android_asset/settings.html")
@@ -47,22 +56,29 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
-        sfx.resume()
+        sfx?.resume()
         refresh()
+        // service (ikon aplikasi, maskot) menyusul setelah halaman sempat tergambar
+        web.removeCallbacks(startPanel)
+        web.postDelayed(startPanel, 700)
+    }
+
+    private val startPanel = Runnable {
         if (prefs().getBoolean("enabled", false) && Settings.canDrawOverlays(this))
             startForegroundService(Intent(this, SmartPanelService::class.java))
     }
 
     override fun onPause() {
         web.onPause()
-        sfx.pause()
+        sfx?.pause()
         super.onPause()
     }
 
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(onPermission)
         Shizuku.removeBinderReceivedListener(onBinder)
-        sfx.release()
+        sfx?.release()
+        sfx = null
         web.destroy()
         super.onDestroy()
     }
@@ -72,7 +88,7 @@ class MainActivity : Activity() {
         fun state(): String = stateJson()
 
         @JavascriptInterface
-        fun sfx(dark: Boolean) = runOnUiThread { sfx.play(dark) }
+        fun sfx(dark: Boolean) = runOnUiThread { sfx?.play(dark) ?: Unit }
 
         @JavascriptInterface
         fun set(key: String, value: Int) = runOnUiThread { change(key, value) }

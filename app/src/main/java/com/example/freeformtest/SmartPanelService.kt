@@ -943,7 +943,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     private fun applyGlass(p: View) {
         val v = blurStrength()
         (p.background as? GlassDrawable)?.opacity =
-            if (liquidOn()) 0.34f
+            if (liquidOn()) (if (prefs().getBoolean("light", true)) 0.34f else 0.66f)
             else if (wm.isCrossWindowBlurEnabled) (95 - v * 0.75f) / 100f else (98 - v * 0.5f) / 100f
     }
 

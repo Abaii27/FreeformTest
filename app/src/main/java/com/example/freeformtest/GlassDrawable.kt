@@ -29,9 +29,9 @@ class GlassDrawable(
         paint.style = Paint.Style.FILL
         paint.shader = null
         paint.color = when {
-            card && liquid -> if (dark) 0x801E2433.toInt() else 0x80FFFFFF.toInt()
+            card && liquid -> if (dark) 0x99181A20.toInt() else 0x80FFFFFF.toInt()
             card -> if (dark) 0xE61E2433.toInt() else 0xC7F1F1F4.toInt()
-            else -> ((opacity * 255).toInt() shl 24) or (if (dark) 0x141720 else 0xE2E4EA)
+            else -> ((opacity * 255).toInt() shl 24) or (if (dark) (if (liquid) 0x111216 else 0x141720) else 0xE2E4EA)
         }
         canvas.drawRoundRect(box, radius, radius, paint)
 
@@ -93,7 +93,8 @@ class GlassDrawable(
             paint.color = -1
             paint.shader = LinearGradient(
                 box.left, box.top, box.right, box.bottom,
-                intArrayOf(0x52FFFFFF, 0x0AFFFFFF, 0x00FFFFFF, 0x30FFFFFF),
+                if (dark) intArrayOf(0x1CFFFFFF, 0x04FFFFFF, 0x00000000, 0x12FFFFFF)
+                else intArrayOf(0x52FFFFFF, 0x0AFFFFFF, 0x00FFFFFF, 0x30FFFFFF),
                 floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP
             )
             canvas.drawRect(box, paint)
@@ -103,14 +104,15 @@ class GlassDrawable(
         // bayangan dalam di bawah-kanan dan cahaya dalam di atas-kiri (ketebalan kaca)
         paint.strokeWidth = 8 * d
         paint.maskFilter = BlurMaskFilter(6 * d, BlurMaskFilter.Blur.NORMAL)
-        paint.color = 0x52000000
+        paint.color = if (dark) 0x66000000 else 0x52000000
         canvas.drawRoundRect(box.left - 3 * d, box.top - 3 * d, box.right, box.bottom, radius, radius, paint)
-        paint.color = 0x66FFFFFF
+        paint.color = if (dark) 0x1CFFFFFF else 0x66FFFFFF
         canvas.drawRoundRect(box.left, box.top, box.right + 3 * d, box.bottom + 3 * d, radius, radius, paint)
         paint.maskFilter = null
         // pembiasan warna tipis di dekat tepi
         paint.strokeWidth = 1.5f * d
-        for ((inset, color) in listOf(2.6f to 0x3366E0FF, 4.2f to 0x2EFF7AC8)) {
+        for ((inset, color) in listOf(
+            2.6f to if (dark) 0x1766E0FF else 0x3366E0FF, 4.2f to if (dark) 0x14FF7AC8 else 0x2EFF7AC8)) {
             val i = inset * d
             paint.color = color
             canvas.drawRoundRect(box.left + i, box.top + i, box.right - i, box.bottom - i, radius - i, radius - i, paint)
@@ -121,7 +123,8 @@ class GlassDrawable(
         paint.color = -1
         paint.shader = LinearGradient(
             box.left, box.top, box.right, box.bottom,
-            intArrayOf(-1, 0x33FFFFFF, 0x1FFFFFFF, 0xE6FFFFFF.toInt()),
+            if (dark) intArrayOf(0x73FFFFFF, 0x1AFFFFFF, 0x0FFFFFFF, 0x4DFFFFFF)
+            else intArrayOf(-1, 0x33FFFFFF, 0x1FFFFFFF, 0xE6FFFFFF.toInt()),
             floatArrayOf(0f, 0.28f, 0.68f, 1f), Shader.TileMode.CLAMP
         )
         val half = 0.7f * d
