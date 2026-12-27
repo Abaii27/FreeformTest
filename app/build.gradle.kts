@@ -6,7 +6,7 @@ android {
         applicationId = "com.example.freeformtest"
         minSdk = 31
         targetSdk = 33
-        versionCode = 29
+        versionCode = 30
         versionName = "2.0"
     }
     buildFeatures {
