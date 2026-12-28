@@ -5,10 +5,14 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-    <queries><intent>
+    <queries>
+        <package android:name="com.smp.musicspeed"/><intent>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
     </intent><intent>
@@ -56,6 +60,8 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/panel_accessibility"/>
         </service>
         <activity android:name=".VoiceActivity" android:exported="false" android:taskAffinity=""
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:name=".AudioPermissionActivity" android:exported="false" android:taskAffinity=""
             android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
     </application>
 </manifest>
