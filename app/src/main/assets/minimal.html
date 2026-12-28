@@ -440,7 +440,7 @@ window.aiReply=text=>{talking=false;mouthAt=performance.now()+1500;const p=el('p
  text.split(/(https?:\/\/[^\s)\]]+)/).forEach((part,i)=>{if(i%2){const a=el('a',p);a.textContent=part;a.style.color='#7DD3FC';a.onclick=()=>A.link(part)}else p.append(part)});
  $('#log').scrollTop=1e5};
 /* ketuk area kosong menutup panel */
-document.addEventListener('pointerdown',e=>{if(!e.target.closest('.shell,.pop,.chip,.win,.shot,#mid>*,button,input,canvas'))A.close()},true);
+
 window.place=(right,top)=>{document.body.classList.toggle('right',right);document.body.style.paddingTop=top+'px';render();fit()};
 }
 </script>
@@ -467,7 +467,7 @@ window.setSongs=list=>{const q=$('#queue');q.innerHTML='';
  if(!list){el('button',q,'Izinkan akses lagu<small>ketuk di sini</small>').onclick=()=>A.permit();return}
  if(!list.length){el('p',q,'Tidak ada file audio.');return}
  list.forEach((s,i)=>{const b=el('button',q);b.textContent=s[0];el('small',b).textContent=s[1]||'ketuk: putar · tahan: Speed Changer';let t,held=0;
-  b.onpointerdown=()=>{held=0;t=setTimeout(()=>{held=1;buzz(30);A.speed(i)},600)};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(t);b.onclick=()=>{if(!held)A.play(i)}})};
+  b.onpointerdown=()=>{held=0;t=setTimeout(()=>{if(window.scrolled)return;held=1;buzz(30);A.speed(i)},600)};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(t);b.onclick=()=>{if(!held)A.play(i)}})};
 /* ekualizer asli */
 $('#pane').addEventListener('pointerup',()=>{if($('#eqc'))A.eq(JSON.stringify(bands))});
 window.eqNote=()=>{if(!$('#eqn')){const p=el('small',$('#pane'),'Perangkat hanya mengizinkan EQ untuk lagu dari daftar ini.');p.id='eqn'}};
@@ -487,5 +487,43 @@ window.place=(right,top,height)=>{const g=$('#apps');g.style.rowGap='';g.style.m
  requestAnimationFrame(()=>requestAnimationFrame(()=>A.shown()))};
 window.reset=()=>{closeSide();panel(false)};
 A.ready();
+}
+</script>
+<style>
+.volcap{width:34px!important;padding:2px 0 5px!important;gap:1px!important}
+.volcap canvas{flex:none}
+.shell,.chip,.win,#ai{will-change:transform,opacity;translate:0 0 0}
+/* di overlay tidak ada isi halaman di belakang panel, jadi blur ini hanya beban */
+*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#apps,#queue,#log{overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#apps,#apps *,#queue,#queue *{touch-action:none!important}
+#queue>*{flex:none}
+</style>
+<script>
+if(window.Android){const A=window.Android;
+/* 1. tutup hanya kalau titik sentuh di luar semua panel */
+document.addEventListener('pointerdown',e=>{
+ const zones=document.querySelectorAll('#wrap>*,#wrap .shell,#mid>*,.pop,.chip,.win,.shot');
+ const inside=(e.target!==document.body&&e.target!==document.documentElement&&e.target.id!=='wrap'&&!e.target.classList.contains('col'))||
+  [...zones].some(z=>{const r=z.getBoundingClientRect();return r.width&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6});
+ if(!inside)A.close()},true);
+/* 2. kirim chat */
+const field=$('#ask input'),go=$('#ask button');let waiting=0;
+const submit=()=>{const t=field.value.trim();if(!t||performance.now()-waiting<45000&&waiting)return;
+ if(!ai)ai='gemini';field.value='';say2(t,true);typeAt=performance.now();waiting=performance.now();A.ask(ai,t)};
+go.onclick=null;go.onpointerdown=e=>{e.preventDefault();e.stopPropagation();submit()};
+field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit()}};field.enterKeyHint='send';
+const shown=window.aiReply;window.aiReply=t=>{waiting=0;shown(t)};
+/* 3. scroll daftar aplikasi & lagu dengan jari */
+for(const box of [$('#apps'),$('#queue')]){let y=0,from=0,down=0,moved=0;
+ box.addEventListener('pointerdown',e=>{e.stopPropagation();down=1;moved=0;window.scrolled=0;y=from=e.clientY});
+ box.addEventListener('pointermove',e=>{if(!down)return;if(!moved&&Math.abs(e.clientY-from)>7){moved=window.scrolled=1;box.setPointerCapture(e.pointerId)}
+  if(moved)box.scrollTop-=(e.clientY-y)/(+$('#wrap').style.zoom||1);y=e.clientY});
+ box.onpointerup=box.onpointercancel=()=>{down=0;setTimeout(()=>moved=0,50)};
+ box.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault()}},true)}
+/* 6. geser panel: tahan garis atas, posisinya diatur Android seperti mode Light/Dark */
+const old=$('#grip'),grip=old.cloneNode(false);old.replaceWith(grip);let wait;
+grip.addEventListener('pointerdown',e=>{e.stopPropagation();grip.setPointerCapture(e.pointerId);wait=setTimeout(()=>{buzz(30);A.drag()},250)});
+grip.onpointerup=grip.onpointercancel=()=>clearTimeout(wait);
 }
 </script>
