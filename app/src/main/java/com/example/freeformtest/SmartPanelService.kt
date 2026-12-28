@@ -42,10 +42,18 @@ class SmartPanelService : Service() {
     private val virtualWindow by lazy { VirtualWindow(this) }
     private lateinit var picker: AppPicker
 
-    private val minimal by lazy {
+    private val minimal: MinimalPanel by lazy {
         MinimalPanel(this, object : MinimalPanel.Host {
             override fun isLeft() = this@SmartPanelService.isLeft()
-            override fun launch(pkg: String) = launchApp(pkg)
+            override fun launch(pkg: String, area: android.graphics.Rect) {
+                // tanpa floating window aplikasinya layar penuh, jadi panel harus ditutup
+                if (!prefs().getBoolean("float", true) || !Shell.ready()) minimal.close()
+                launchApp(pkg, area)
+            }
+            override fun cancelLaunch() {
+                lastWindow?.close()
+                lastWindow = null
+            }
             override fun edit() = picker.show()
             override fun shot() { main.postDelayed({ screenshot() }, 120) }
             override fun record() = toggleScreenRecord()
@@ -1295,7 +1303,9 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         }
     }
 
-    private fun launchApp(pkg: String?) {
+    private var lastWindow: VirtualWindow? = null
+
+    private fun launchApp(pkg: String?, area: android.graphics.Rect? = null) {
         val intent = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
         if (intent == null) { toast("Aplikasi tidak bisa dibuka"); return }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1315,6 +1325,8 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             webWindow.close()
             secondWindow
         }
+        window.slot = area
+        lastWindow = window
         if (!window.open(target)) startActivity(intent)
     }
 

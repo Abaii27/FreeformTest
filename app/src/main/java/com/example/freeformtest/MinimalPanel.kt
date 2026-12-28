@@ -26,7 +26,8 @@ import java.io.ByteArrayOutputStream
 class MinimalPanel(private val context: Context, private val host: Host) {
     interface Host {
         fun isLeft(): Boolean
-        fun launch(pkg: String)
+        fun launch(pkg: String, area: android.graphics.Rect)
+        fun cancelLaunch()
         fun edit()
         fun shot()
         fun record()
@@ -40,6 +41,7 @@ class MinimalPanel(private val context: Context, private val host: Host) {
     private val main = Handler(Looper.getMainLooper())
     private var web: WebView? = null
     val shown get() = web != null
+    private var launchedAt = 0L
 
     private val poll = object : Runnable {
         override fun run() {
@@ -134,12 +136,21 @@ class MinimalPanel(private val context: Context, private val host: Host) {
             main.removeCallbacks(poll)
             main.post(poll)
         }
-        @JavascriptInterface fun launch(pkg: String) = ui { close(); host.launch(pkg) }
+        // panel tetap terbuka; jendela muncul di sampingnya
+        @JavascriptInterface fun launch(pkg: String, left: Int, width: Int) = ui {
+            val d = context.resources.displayMetrics.density
+            launchedAt = android.os.SystemClock.elapsedRealtime()
+            host.launch(pkg, android.graphics.Rect((left * d).toInt(), 0, ((left + width) * d).toInt(), 0))
+        }
         @JavascriptInterface fun edit() = ui { close(); host.edit() }
         @JavascriptInterface fun shot() = ui { close(); host.shot() }
         @JavascriptInterface fun record() = ui { close(); host.record() }
         @JavascriptInterface fun leave() = ui { host.leave() }
-        @JavascriptInterface fun close() = ui { this@MinimalPanel.close() }
+        @JavascriptInterface fun close() = ui {
+            // diketuk di luar saat jendela baru saja dibuka: batalkan juga
+            if (android.os.SystemClock.elapsedRealtime() - launchedAt < 900) host.cancelLaunch()
+            this@MinimalPanel.close()
+        }
         @JavascriptInterface fun link(url: String) = ui { host.link(url) }
         @JavascriptInterface fun haptic() = ui {
             web?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)

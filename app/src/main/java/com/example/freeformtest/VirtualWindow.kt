@@ -51,6 +51,8 @@ class VirtualWindow(private val context: Context) {
 
     /** Geseran posisi awal untuk jendela kedua. */
     var offset = 0
+    /** Ruang di samping panel Minimalist (null = posisi biasa). */
+    var slot: android.graphics.Rect? = null
     val isOpen get() = root != null
     fun holds(target: ComponentName) = isOpen && component?.packageName == target.packageName
 
@@ -95,7 +97,8 @@ class VirtualWindow(private val context: Context) {
         val screen = wm.maximumWindowMetrics.bounds
         val landscape = screen.width() > screen.height()
         // 70dp = bar judul + bar tombol
-        val viewW = (screen.width() * if (landscape) 0.35f else 0.65f).toInt()
+        val normalW = (screen.width() * if (landscape) 0.35f else 0.65f).toInt()
+        val viewW = slot?.let { minOf(normalW, maxOf(dp(150), it.width() - dp(20))) } ?: normalW
         val viewH = (screen.height() * if (landscape) 0.88f else 0.43f).toInt() - dp(70)
         width = maxOf(viewW, 720)
         height = width * viewH / viewW
@@ -137,7 +140,7 @@ class VirtualWindow(private val context: Context) {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             // sisi kiri; di portrait sedikit di bawah bagian atas
-            x = offset
+            x = slot?.let { maxOf(0, it.left - dp(8) + offset / 3) } ?: offset
             // tanpa animasi keluar bawaan sistem, supaya tidak berkedip saat ditutup
             windowAnimations = 0
             y = (if (landscape) dp(4) else (screen.height() * 0.09f).toInt()) + offset
