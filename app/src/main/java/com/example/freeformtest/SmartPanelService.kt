@@ -41,6 +41,29 @@ class SmartPanelService : Service() {
     private val spring = PathInterpolator(0.34f, 1.5f, 0.5f, 1f)
     private val virtualWindow by lazy { VirtualWindow(this) }
     private lateinit var picker: AppPicker
+
+    private val minimal by lazy {
+        MinimalPanel(this, object : MinimalPanel.Host {
+            override fun isLeft() = this@SmartPanelService.isLeft()
+            override fun launch(pkg: String) = launchApp(pkg)
+            override fun edit() = picker.show()
+            override fun shot() { main.postDelayed({ screenshot() }, 120) }
+            override fun record() = toggleScreenRecord()
+            override fun link(url: String) = webWindow.open(url)
+            override fun closed() { handle?.alpha = 1f }
+            override fun leave() { setMinimal(false) }
+        })
+    }
+
+    private fun minimalWanted() = prefs().getBoolean("minimal", false) &&
+        resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+
+    /** Pindah tema dari/ke Minimalist; Light/Dark sebelumnya tetap tersimpan. */
+    private fun setMinimal(on: Boolean) {
+        prefs().edit().putBoolean("minimal", on).apply()
+        if (on) hidePanel() else minimal.close()
+        main.postDelayed({ showPanel(); settle() }, if (on) 420 else 80)
+    }
     private val secondWindow by lazy { VirtualWindow(this).also { it.offset = dp(36) } }
     private val webWindow by lazy { WebWindow(this) }
     private val aiChat by lazy {
@@ -360,6 +383,13 @@ val lp = params(handleWindowWidth(), handleWindowHeight()).apply {
     private fun panel(): SwipeLayout? = root?.findViewById(R.id.panel)
 
     private fun showPanel() {
+        if (minimalWanted()) {
+            if (root == null) {
+                handle?.alpha = 0f
+                minimal.show()
+            }
+            return
+        }
         if (root != null) return
         val r = LayoutInflater.from(this).inflate(R.layout.panel, FrameLayout(this), false) as FrameLayout
         val blur = wm.isCrossWindowBlurEnabled
@@ -504,6 +534,7 @@ p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
     }
 
     private fun hidePanel() {
+        minimal.close()
         val r = root ?: return
         root = null
         aiChat.close()
@@ -820,6 +851,15 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val head = View(this)
         head.contentDescription = "Ganti tema terang atau gelap"
         head.setOnClickListener { swapTheme(p) }
+        // tahan maskot: getar, denyut singkat, lalu pindah ke Minimalist
+        head.setOnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            view.animate().scaleX(1.08f).scaleY(1.08f).setDuration(130)
+                .withEndAction {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(120).withEndAction { setMinimal(true) }.start()
+                }.start()
+            true
+        }
         view.elevation = dp(13).toFloat()
         view.outlineProvider = null
         head.elevation = dp(13).toFloat()
@@ -1353,6 +1393,7 @@ private fun toggleScreenRecord() {
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
+        minimal.close()
         rebuildOverlay()
         pet?.onScreenChanged()
         virtualWindow.onScreenChanged()
@@ -1369,6 +1410,7 @@ private fun toggleScreenRecord() {
         secondWindow.destroy()
         webWindow.close()
         aiChat.close()
+        minimal.close()
         main.removeCallbacksAndMessages(null)
         removeDock()
         mascot?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
