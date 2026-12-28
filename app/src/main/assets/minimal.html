@@ -388,7 +388,9 @@ html,body{background:transparent!important;min-height:100vh!important}
 body{align-items:flex-start!important;padding-left:6px!important}
 body.right{align-items:flex-end!important;padding-right:6px!important}
 #toast,#tick,#tickh{display:none!important}
-#tm{display:none}#tm2{font:inherit;opacity:.7;font-size:8px}
+#tm{display:none}
+#apps{overflow-y:auto!important;overflow-x:hidden;align-content:start;overscroll-behavior:contain;scrollbar-width:none}
+#apps::-webkit-scrollbar{display:none}#tm2{font:inherit;opacity:.7;font-size:8px}
 </style>
 <script>
 if(window.Android){const A=window.Android;
@@ -397,8 +399,16 @@ const fx=apps.map(a=>a[4]);
 const baseRender=render;
 render=function(){baseRender();[...$('#apps').children].forEach((b,i)=>{const a=apps[i];if(!a)return;
  const ic=b.querySelector('.ic');if(ic){ic.style.background='none';ic.innerHTML=`<img src="${a[5]}" alt="" style="width:100%;height:100%">`}
- b.onclick=()=>{a[4](b,b.firstChild);buzz(15);react={at:performance.now(),icon:b.getBoundingClientRect(),win:null};setTimeout(()=>A.launch(a[6]),420)}})};
+ b.onclick=()=>{a[4](b,b.firstChild);buzz(15);react={at:performance.now(),icon:b.getBoundingClientRect(),win:null};const me=react;setTimeout(()=>{const s=document.querySelector('#wrap .shell').getBoundingClientRect();
+  const left=document.body.classList.contains('right')?0:s.right+4,width=document.body.classList.contains('right')?s.left-4:innerWidth-s.right-6;
+  me.win={isConnected:true,getBoundingClientRect:()=>new DOMRect(left,s.top,width,220)};
+  A.launch(a[6],Math.round(left),Math.round(width))},420)}})};
 window.setApps=list=>{apps.length=0;list.forEach((x,i)=>apps.push([x.label,'#7DD3FC','#7DD3FC','',fx[i%fx.length],x.icon,x.pkg]));render()};
+/* ukuran selalu sama seperti saat Chat AI terbuka */
+fit=function(){$('#wrap').style.zoom=Math.min(1,(innerWidth-8)/374)};onresize=fit;
+/* grid: tepat 2 baris terlihat, sisanya di-scroll */
+const clampApps=()=>{const g=$('#apps'),c=g.children;g.style.maxHeight=c.length>4?(c[2].offsetTop-c[0].offsetTop+c[2].offsetHeight)+'px':''};
+const drawn=render;render=function(){drawn();clampApps()};
 /* tombol tengah */
 tools.onclick=()=>{const m=openSide(tools,`<div class="row"><button aria-label="Edit aplikasi">${icon(I.edit)}</button><button aria-label="Floating window">${icon(I.flt)}</button></div>`);if(!m)return;
  const[e,f]=m.querySelectorAll('button');e.onclick=()=>A.edit();f.onclick=()=>{closeSide();A.toggleFloat()}};
@@ -407,7 +417,7 @@ shot.onclick=()=>A.shot();rec.onclick=()=>A.record();
 const tm2=el('time',$('#meta'));tm2.id='tm2';let dur=0;
 ctl.forEach((b,i)=>b.onclick=()=>A.media(i));
 $('#meta').onclick=()=>panel(!isOpen());
-rows.forEach((r,i)=>{if(i)r.style.display='none';else r.onclick=()=>A.media(1)});
+
 const prog=$('#prog');prog.addEventListener('pointerup',()=>{if(dur)A.seek(pos/200)});
 /* volume */
 const baseVol=setVol;let touching=0;
@@ -415,8 +425,7 @@ setVol=v=>{baseVol(v);A.volume(vol)};
 V.addEventListener('pointerdown',()=>touching=1);V.addEventListener('pointerup',()=>touching=0);
 window.sync=s=>{
  playing=s.playing;songs[0]=[s.title,s.artist,s.playing?1:0];cur=0;lastSong=0;dur=s.dur;pos=s.dur?s.pos/s.dur*200:0;
- $('#song').textContent=s.title;$('#artist').textContent=s.artist;rows[0].innerHTML=`${s.title}<small>${s.artist}</small>`;
- ctl[1].innerHTML=icon(I[s.playing?'pause':'play'],'#9be8f5',3);tm2.textContent=clockText(s.pos/1000);
+ $('#song').textContent=s.title;$('#artist').textContent=s.artist; ctl[1].innerHTML=icon(I[s.playing?'pause':'play'],'#9be8f5',3);tm2.textContent=clockText(s.pos/1000);
  if(!touching&&Math.abs(s.vol-vol)>1)baseVol(s.vol);rec.classList.toggle('on',s.recording)};
 /* tahan maskot: kembali ke tema Light/Dark */
 press=function(){fired=false;clearTimeout(timer);hold=performance.now();
@@ -431,8 +440,52 @@ window.aiReply=text=>{talking=false;mouthAt=performance.now()+1500;const p=el('p
  text.split(/(https?:\/\/[^\s)\]]+)/).forEach((part,i)=>{if(i%2){const a=el('a',p);a.textContent=part;a.style.color='#7DD3FC';a.onclick=()=>A.link(part)}else p.append(part)});
  $('#log').scrollTop=1e5};
 /* ketuk area kosong menutup panel */
-document.addEventListener('pointerdown',e=>{if(e.target===document.body||e.target===document.documentElement)A.close()});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.shell,.pop,.chip,.win,.shot,#mid>*,button,input,canvas'))A.close()},true);
 window.place=(right,top)=>{document.body.classList.toggle('right',right);document.body.style.paddingTop=top+'px';render();fit()};
+}
+</script>
+<style>
+.volcap{margin-top:12px;width:46px;padding:6px 0 10px;display:flex;flex-direction:column;align-items:center;gap:4px;background:rgba(12,13,17,.74);border:1px solid #ffffff24;border-radius:999px}
+#ai,.chip{will-change:transform,opacity;contain:layout style}
+#queue button{display:block;width:100%;text-align:left}
+</style>
+<script>
+if(window.Android){const A=window.Android;
+/* slider volume di kapsul kaca terpisah */
+const cap=el('div',$('#mid'),'','volcap');cap.append(V,num);
+/* kanvas 2x: tajam di layar HP ini, jauh lebih ringan dari 3x */
+[[F,124,124],[$('#clock'),116,90],[V,44,212],[$('#wave'),110,20],[$('#prog'),110,16]].forEach(([c,w,h])=>{const x=c.getContext('2d');c.style.width=c.style.width||getComputedStyle(c).width;c.width=w*2;c.height=h*2;x.setTransform(2,0,0,2,0,0)});
+const frame0=frame;frame=function(t){try{frame0(t)}catch(e){requestAnimationFrame(frame)}};
+/* tema */
+tools.onclick=()=>{const m=openSide(tools,`<div class="row"><button aria-label="Edit aplikasi">${icon(I.edit)}</button><button aria-label="Floating window">${icon(I.flt)}</button><button aria-label="Ganti tema">◐</button></div>`);if(!m)return;
+ const[e,f,g]=m.querySelectorAll('button');e.onclick=()=>A.edit();f.onclick=()=>{closeSide();A.toggleFloat()};
+ g.onclick=()=>{closeSide();const n=openSide(tools,'<div class="col" style="gap:4px"><button>Light</button><button>Dark</button><button class="on">Minimalist</button></div>');if(!n)return;const[l,d]=n.querySelectorAll('button');l.onclick=()=>A.leave(false);d.onclick=()=>A.leave(true)}};
+/* tahan maskot = daftar musik */
+press=function(){fired=false;clearTimeout(timer);hold=performance.now();timer=setTimeout(()=>{fired=true;hold=0;pop=performance.now();buzz(40);A.haptic();panel(!isOpen());if(isOpen())A.songs()},600)};
+$('#meta').onclick=()=>{panel(!isOpen());if(isOpen())A.songs()};
+window.setSongs=list=>{const q=$('#queue');q.innerHTML='';
+ if(!list){el('button',q,'Izinkan akses lagu<small>ketuk di sini</small>').onclick=()=>A.permit();return}
+ if(!list.length){el('p',q,'Tidak ada file audio.');return}
+ list.forEach((s,i)=>{const b=el('button',q);b.textContent=s[0];el('small',b).textContent=s[1]||'ketuk: putar · tahan: Speed Changer';let t,held=0;
+  b.onpointerdown=()=>{held=0;t=setTimeout(()=>{held=1;buzz(30);A.speed(i)},600)};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(t);b.onclick=()=>{if(!held)A.play(i)}})};
+/* ekualizer asli */
+$('#pane').addEventListener('pointerup',()=>{if($('#eqc'))A.eq(JSON.stringify(bands))});
+window.eqNote=()=>{if(!$('#eqn')){const p=el('small',$('#pane'),'Perangkat hanya mengizinkan EQ untuk lagu dari daftar ini.');p.id='eqn'}};
+/* bicara: teks muncul bertahap ±1,5 dtk lalu kembali tersenyum */
+let typer;
+const sayReply=window.aiReply;
+window.aiReply=text=>{clearInterval(typer);sayReply(text);const p=$('#log').lastElementChild,parts=[...p.childNodes].map(n=>[n,n.textContent]),total=text.length,step=Math.max(2,Math.ceil(total/45));let shownN=0;
+ const draw=()=>{let left=shownN;parts.forEach(([n,s])=>{n.textContent=s.slice(0,Math.max(0,left));left-=s.length});$('#log').scrollTop=1e5};
+ talking=true;draw();typer=setInterval(()=>{shownN+=step;mouthAt=performance.now();draw();if(shownN>=total){clearInterval(typer);talking=false;nodAt=performance.now();nextAct=performance.now()+2500}},33)};
+const askAI=()=>{const t=ask.value.trim();if(!t||talking)return;if(!ai)return say2('Pilih chip AI dulu: ketuk maskot.');ask.value='';say2(t,true);typeAt=performance.now();A.ask(ai,t)};
+$('#ask button').onclick=askAI;ask.onkeydown=e=>{if(e.key=='Enter')askAI()};
+/* ukuran dikunci dulu, baru ditampilkan; tinggi disamakan dengan Light/Dark */
+const put=window.place;
+window.place=(right,top,height)=>{const g=$('#apps');g.style.rowGap='';g.style.marginBlock='';put(right,top);
+ const shell=document.querySelector('#wrap .shell'),z=+$('#wrap').style.zoom||1,extra=(height-shell.getBoundingClientRect().height)/z;
+ if(height&&extra>0){const gap=6+extra*.5;g.style.rowGap=gap+'px';if(g.children.length>4)g.style.maxHeight=(g.children[0].offsetHeight*2+gap)+'px';g.style.marginBlock=extra*.25+'px'}
+ requestAnimationFrame(()=>requestAnimationFrame(()=>A.shown()))};
+window.reset=()=>{closeSide();panel(false)};
 A.ready();
 }
 </script>
