@@ -59,7 +59,10 @@ class SmartPanelService : Service() {
             override fun record() = toggleScreenRecord()
             override fun link(url: String) = webWindow.open(url)
             override fun closed() { handle?.alpha = 1f }
-            override fun leave() { setMinimal(false) }
+            override fun leave(dark: Boolean) {
+                prefs().edit().putBoolean("light", !dark).apply()
+                setMinimal(false)
+            }
         })
     }
 
@@ -70,7 +73,7 @@ class SmartPanelService : Service() {
     private fun setMinimal(on: Boolean) {
         prefs().edit().putBoolean("minimal", on).apply()
         if (on) hidePanel() else minimal.close()
-        main.postDelayed({ showPanel(); settle() }, if (on) 420 else 80)
+        main.postDelayed({ showPanel(); settle() }, if (on) 160 else 30)
     }
     private val secondWindow by lazy { VirtualWindow(this).also { it.offset = dp(36) } }
     private val webWindow by lazy { WebWindow(this) }
@@ -94,6 +97,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
         wm = getSystemService(WindowManager::class.java)
         main.postDelayed(watchdog, 4000)
         main.postDelayed({ preloadBuddy() }, 600)
+        main.postDelayed({ if (minimalWanted()) minimal.preload() }, 300)
         picker = AppPicker(this) { showPanel(); settle() }
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -533,6 +537,14 @@ p.translationX = (if (isLeft()) -dp(250) else dp(250)).toFloat()
         skin(r)
         lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         wm.addView(r, lp)
+        r.postDelayed({
+            val panel = r.findViewById<View>(R.id.panel)
+            if (panel.height > 0 && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                val at = IntArray(2)
+                panel.getLocationOnScreen(at)
+                prefs().edit().putInt("panel_top", at[1]).putInt("panel_h", panel.height).apply()
+            }
+        }, 600)
         root = r
         handle?.alpha = 0f
     }
@@ -638,6 +650,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
             showFloatState()
         }
         r.findViewById<View>(R.id.btnEdit).setOnClickListener { hidePanel(); picker.show() }
+        r.findViewById<View>(R.id.btnTheme).setOnClickListener { setMinimal(true) }
         r.findViewById<View>(R.id.btnShot).setOnClickListener { screenshot() }
         val record = r.findViewById<LinearLayout>(R.id.btnRecord)
         if (RecorderService.recording) (record.getChildAt(1) as TextView).text = "Stop rekam"
@@ -859,15 +872,6 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
         val head = View(this)
         head.contentDescription = "Ganti tema terang atau gelap"
         head.setOnClickListener { swapTheme(p) }
-        // tahan maskot: getar, denyut singkat, lalu pindah ke Minimalist
-        head.setOnLongClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            view.animate().scaleX(1.08f).scaleY(1.08f).setDuration(130)
-                .withEndAction {
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(120).withEndAction { setMinimal(true) }.start()
-                }.start()
-            true
-        }
         view.elevation = dp(13).toFloat()
         view.outlineProvider = null
         head.elevation = dp(13).toFloat()
@@ -1419,6 +1423,8 @@ private fun toggleScreenRecord() {
         scheduleRestart(2_000) // tidak melakukan apa-apa kalau panel sengaja dimatikan
         runCatching { unregisterReceiver(screenReceiver) }
         virtualWindow.destroy()
+        minimal.destroy()
+        LocalMusic.stop()
         secondWindow.destroy()
         webWindow.close()
         aiChat.close()
