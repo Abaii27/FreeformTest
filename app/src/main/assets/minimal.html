@@ -388,7 +388,9 @@ html,body{background:transparent!important;min-height:100vh!important}
 body{align-items:flex-start!important;padding-left:6px!important}
 body.right{align-items:flex-end!important;padding-right:6px!important}
 #toast,#tick,#tickh{display:none!important}
-#tm{display:none}#tm2{font:inherit;opacity:.7;font-size:8px}
+#tm{display:none}
+#apps{overflow-y:auto!important;overflow-x:hidden;align-content:start;overscroll-behavior:contain;scrollbar-width:none}
+#apps::-webkit-scrollbar{display:none}#tm2{font:inherit;opacity:.7;font-size:8px}
 </style>
 <script>
 if(window.Android){const A=window.Android;
@@ -397,8 +399,16 @@ const fx=apps.map(a=>a[4]);
 const baseRender=render;
 render=function(){baseRender();[...$('#apps').children].forEach((b,i)=>{const a=apps[i];if(!a)return;
  const ic=b.querySelector('.ic');if(ic){ic.style.background='none';ic.innerHTML=`<img src="${a[5]}" alt="" style="width:100%;height:100%">`}
- b.onclick=()=>{a[4](b,b.firstChild);buzz(15);react={at:performance.now(),icon:b.getBoundingClientRect(),win:null};setTimeout(()=>A.launch(a[6]),420)}})};
+ b.onclick=()=>{a[4](b,b.firstChild);buzz(15);react={at:performance.now(),icon:b.getBoundingClientRect(),win:null};const me=react;setTimeout(()=>{const s=document.querySelector('#wrap .shell').getBoundingClientRect();
+  const left=document.body.classList.contains('right')?0:s.right+4,width=document.body.classList.contains('right')?s.left-4:innerWidth-s.right-6;
+  me.win={isConnected:true,getBoundingClientRect:()=>new DOMRect(left,s.top,width,220)};
+  A.launch(a[6],Math.round(left),Math.round(width))},420)}})};
 window.setApps=list=>{apps.length=0;list.forEach((x,i)=>apps.push([x.label,'#7DD3FC','#7DD3FC','',fx[i%fx.length],x.icon,x.pkg]));render()};
+/* ukuran selalu sama seperti saat Chat AI terbuka */
+fit=function(){$('#wrap').style.zoom=Math.min(1,(innerWidth-8)/374)};onresize=fit;
+/* grid: tepat 2 baris terlihat, sisanya di-scroll */
+const clampApps=()=>{const g=$('#apps'),c=g.children;g.style.maxHeight=c.length>4?(c[2].offsetTop-c[0].offsetTop+c[2].offsetHeight)+'px':''};
+const drawn=render;render=function(){drawn();clampApps()};
 /* tombol tengah */
 tools.onclick=()=>{const m=openSide(tools,`<div class="row"><button aria-label="Edit aplikasi">${icon(I.edit)}</button><button aria-label="Floating window">${icon(I.flt)}</button></div>`);if(!m)return;
  const[e,f]=m.querySelectorAll('button');e.onclick=()=>A.edit();f.onclick=()=>{closeSide();A.toggleFloat()}};
@@ -431,7 +441,7 @@ window.aiReply=text=>{talking=false;mouthAt=performance.now()+1500;const p=el('p
  text.split(/(https?:\/\/[^\s)\]]+)/).forEach((part,i)=>{if(i%2){const a=el('a',p);a.textContent=part;a.style.color='#7DD3FC';a.onclick=()=>A.link(part)}else p.append(part)});
  $('#log').scrollTop=1e5};
 /* ketuk area kosong menutup panel */
-document.addEventListener('pointerdown',e=>{if(e.target===document.body||e.target===document.documentElement)A.close()});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.shell,.pop,.chip,.win,.shot,#mid>*,button,input,canvas'))A.close()},true);
 window.place=(right,top)=>{document.body.classList.toggle('right',right);document.body.style.paddingTop=top+'px';render();fit()};
 A.ready();
 }
