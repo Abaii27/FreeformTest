@@ -527,3 +527,29 @@ grip.addEventListener('pointerdown',e=>{e.stopPropagation();grip.setPointerCaptu
 grip.onpointerup=grip.onpointercancel=()=>clearTimeout(wait);
 }
 </script>
+<style>
+.fx{width:150px;margin:auto;display:flex;flex-direction:column;gap:7px;font-family:'JetBrains Mono',monospace;color:#e8eaf0}
+.fx .h{display:flex;justify-content:space-between;font:600 9px 'Space Grotesk',sans-serif;letter-spacing:.06em}
+.fx .h output{font-family:'JetBrains Mono',monospace;color:#7DD3FC}
+.fx input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;background:none;touch-action:none}
+.fx input::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,#7DD3FC,#A78BFA) 0/var(--p) 100% no-repeat,#1b1d24}
+.fx input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:#fff;box-shadow:0 0 8px #7DD3FC}
+.fx .mid{position:relative}.fx .mid::before{content:'';position:absolute;left:50%;top:2px;height:14px;width:1px;background:#ffffff55}
+.fx .b{display:flex;gap:3px}.fx .b button{flex:1;height:22px;border-radius:7px;border:1px solid #ffffff1f;background:#0b0c10;color:#cfd3dc;font:8px 'JetBrains Mono',monospace}
+.fx small{font-size:7px;opacity:.65;text-align:center}
+</style>
+<script>
+if(window.Android){const A=window.Android;val.Reverb=val.Reverb||0;
+const slider=(k,title,min,max,fmt,cls='')=>`<div class="h"><span>${title}</span><output data-o="${k}"></output></div><div class="${cls}"><input type="range" data-k="${k}" min="${min}" max="${max}" aria-label="${title}"></div>`;
+const buttons=list=>`<div class="b">${list.map(([n,set])=>`<button data-s='${JSON.stringify(set)}'>${n}</button>`).join('')}</div>`;
+const fmt={Kecepatan:v=>(v/100).toFixed(2)+'x',Reverb:v=>v+'%',Nada:v=>(v>0?'+':'')+v+' st'};
+const draw=box=>{let local=true;box.querySelectorAll('input').forEach(r=>{const k=r.dataset.k;r.value=val[k];r.style.setProperty('--p',(r.value-r.min)/(r.max-r.min)*100+'%');box.querySelector(`[data-o=${k}]`).textContent=fmt[k](val[k])});
+ local=A.sound(val.Kecepatan/100,val.Nada,val.Reverb);box.querySelector('small').textContent=local?'':'Speed/Pitch/Reverb hanya untuk lagu dari Daftar Musik.'};
+const build=k=>{const p=$('#pane');p.innerHTML='<div class="fx">'+(k==='Kecepatan'
+ ?slider('Kecepatan','KECEPATAN',50,150)+buttons([['Slowed',{Kecepatan:80,Reverb:40}],['Normal',{Kecepatan:100,Reverb:0}],['Sped Up',{Kecepatan:125,Reverb:0}]])+slider('Reverb','REVERB',0,100)+buttons([['1.0x',{Kecepatan:100}],['0%',{Reverb:0}]])
+ :slider('Nada','NADA',-12,12,0,'mid')+buttons([['-2',{Nada:-2}],['0',{Nada:0}],['+2',{Nada:2}]]))+'<small></small></div>';
+ const box=p.firstChild;box.querySelectorAll('input').forEach(r=>r.oninput=()=>{val[r.dataset.k]=+r.value;draw(box)});
+ box.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{Object.assign(val,JSON.parse(b.dataset.s));draw(box)});draw(box);fit()};
+for(const t of $('#tabs').children){const k=t.textContent;if(k!=='Kecepatan'&&k!=='Nada')continue;const base=t.onclick;t.onclick=e=>{base.call(t,e);if(t.classList.contains('on'))build(k)}}
+}
+</script>
