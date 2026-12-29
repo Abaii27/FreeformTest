@@ -34,7 +34,9 @@ class MinimalPanel(private val context: Context, private val host: Host) {
         fun leave(dark: Boolean)
         fun closed()
         fun link(url: String)
-        fun moved()
+        fun dragStart(x: Float, y: Float)
+        fun dragMove(x: Float, y: Float)
+        fun dragEnd(x: Float, y: Float)
     }
 
     private val wm = context.getSystemService(WindowManager::class.java)
@@ -48,8 +50,6 @@ class MinimalPanel(private val context: Context, private val host: Host) {
     private var dragging = false
     private var rawX = 0f
     private var rawY = 0f
-    private var fromX = 0f
-    private var fromY = 0f
 
     private val poll = object : Runnable {
         override fun run() {
@@ -137,17 +137,15 @@ class MinimalPanel(private val context: Context, private val host: Host) {
                 rawX = event.rawX
                 rawY = event.rawY
                 if (!dragging) return super.dispatchTouchEvent(event)
-                val params = layoutParams as WindowManager.LayoutParams
+                // sama seperti mode Dark: panel disembunyikan, hanya garis pegangan yang digeser
                 if (event.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
-                    params.x = (rawX - fromX).toInt()
-                    params.y = (rawY - fromY).toInt()
-                    wm.updateViewLayout(this, params)
+                    host.dragMove(rawX, rawY)
                     return true
                 }
                 if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
                     event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
                     dragging = false
-                    dock(this, params)
+                    host.dragEnd(rawX, rawY)
                 }
                 return super.dispatchTouchEvent(event)
             }
@@ -180,23 +178,9 @@ class MinimalPanel(private val context: Context, private val host: Host) {
         main.post(poll)
     }
 
-    /** Lepas: panel menempel ke sisi terdekat di ketinggian baru (sama seperti Light/Dark). */
-    private fun dock(view: WebView, params: WindowManager.LayoutParams) {
-        val screen = wm.maximumWindowMetrics.bounds
-        val d = context.resources.displayMetrics.density
-        val oldTop = context.prefs().getInt("panel_top", (screen.height() * 0.14f).toInt())
-        val top = (oldTop + params.y).coerceIn((24 * d).toInt(), (screen.height() * 0.4f).toInt())
-        context.prefs().edit()
-            .putBoolean("panel_left", rawX < screen.width() / 2)
-            .putInt("panel_top", top)
-            .putFloat("handle_y", (top + 100 * d) / screen.height())
-            .apply()
-        view.alpha = 0f
-        params.x = 0
-        params.y = 0
-        wm.updateViewLayout(view, params)
-        layout()
-        host.moved()
+    /** Tampilkan lagi di sisi/ketinggian baru setelah dipindah. */
+    fun relayout() {
+        if (web != null) layout()
     }
 
     fun destroy() {
@@ -230,9 +214,13 @@ class MinimalPanel(private val context: Context, private val host: Host) {
             web?.animate()?.alpha(1f)?.setDuration(140)?.start()
         }
         @JavascriptInterface fun drag() = ui {
-            fromX = rawX
-            fromY = rawY
             dragging = true
+            web?.alpha = 0f
+            host.dragStart(rawX, rawY)
+        }
+        @JavascriptInterface fun sound(speed: Float, semitone: Int, reverb: Int): Boolean {
+            ui { LocalMusic.sound(speed, semitone, reverb) }
+            return LocalMusic.player != null
         }
         @JavascriptInterface fun songs() {
             Thread {

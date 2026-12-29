@@ -59,9 +59,19 @@ class SmartPanelService : Service() {
             override fun record() = toggleScreenRecord()
             override fun link(url: String) = webWindow.open(url)
             override fun closed() { handle?.alpha = 1f }
-            override fun moved() {
-                applyHandleSize()
-                handle?.alpha = 0f
+            override fun dragStart(x: Float, y: Float) = dockStart(x, y)
+            override fun dragMove(x: Float, y: Float) = dockMove(x, y)
+            override fun dragEnd(x: Float, y: Float) {
+                dockEnd(x, y)
+                // tunggu pegangan menempel, lalu munculkan panel di tempat baru
+                main.postDelayed({
+                    if (!minimal.shown) return@postDelayed
+                    handle?.alpha = 0f
+                    val top = (screenH() * prefs().getFloat("handle_y", 0.35f) - dp(100)).toInt()
+                        .coerceIn(dp(56), (screenH() * 0.28f).toInt())
+                    prefs().edit().putInt("panel_top", top).apply()
+                    minimal.relayout()
+                }, 380)
             }
             override fun leave(dark: Boolean) {
                 prefs().edit().putBoolean("light", !dark).apply()
@@ -169,7 +179,7 @@ private fun isLeft() = prefs().getBoolean("panel_left", false)
             addHandle()
         }
         if (dock != null || capturing) return
-        if (root == null) handle?.alpha = 1f
+        if (root == null && !minimal.shown) handle?.alpha = 1f
         applyHandleSize()
     }
 
@@ -709,7 +719,7 @@ r.findViewById<View>(R.id.panel).animate().translationX((if (isLeft()) -dp(260) 
     /** Sengaja tidak menyentuh posisi, supaya tidak mengganggu saat pegangan sedang digeser. */
     private fun checkHandle() {
         if (!android.provider.Settings.canDrawOverlays(this)) return
-        if (root != null || dock != null || capturing) return
+        if (root != null || dock != null || capturing || minimal.shown) return
         val view = handle
         val lp = handleLp
         val alive = view != null && lp != null && view.isAttachedToWindow &&

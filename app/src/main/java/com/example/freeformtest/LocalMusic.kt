@@ -7,12 +7,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
+import android.media.PlaybackParams
+import android.media.audiofx.PresetReverb
 import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import org.json.JSONArray
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Lagu lokal dari MediaStore, pemutar bawaan panel, dan ekualizer. */
@@ -28,6 +31,38 @@ object LocalMusic {
     private var own: Equalizer? = null
     private var global: Equalizer? = null
     private var bands: FloatArray? = null
+    private var speed = 1f
+    private var semitone = 0
+    private var reverbLevel = 0
+    private var reverb: PresetReverb? = null
+
+    /** false = tidak ada lagu dari daftar yang diputar. */
+    fun sound(newSpeed: Float, newSemitone: Int, newReverb: Int): Boolean {
+        speed = newSpeed
+        semitone = newSemitone
+        reverbLevel = newReverb
+        applySound()
+        return player != null
+    }
+
+    private fun applySound() {
+        val current = player ?: return
+        runCatching {
+            // mengatur PlaybackParams saat jeda akan memutar lagu, jadi tunggu sampai diputar
+            if (current.isPlaying) {
+                current.playbackParams = PlaybackParams().setSpeed(speed).setPitch(2.0.pow(semitone / 12.0).toFloat())
+            }
+        }
+        runCatching {
+            if (reverbLevel > 0) {
+                val effect = reverb ?: PresetReverb(0, 0).also { reverb = it }
+                effect.preset = PresetReverb.PRESET_LARGEHALL
+                effect.enabled = true
+                current.attachAuxEffect(effect.id)
+            }
+            current.setAuxEffectSendLevel(reverbLevel / 100f)
+        }
+    }
 
     val permission get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
         else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -60,7 +95,7 @@ object LocalMusic {
         val next = MediaPlayer()
         runCatching {
             next.setDataSource(c.applicationContext, songs[index].uri)
-            next.setOnPreparedListener { it.start() }
+            next.setOnPreparedListener { it.start(); applySound() }
             next.setOnCompletionListener { play(c, index + 1) }
             next.prepareAsync()
             player = next
@@ -71,12 +106,17 @@ object LocalMusic {
 
     fun toggle() {
         val current = player ?: return
-        if (current.isPlaying) current.pause() else current.start()
+        if (current.isPlaying) current.pause() else {
+            current.start()
+            applySound()
+        }
     }
 
     fun stop() {
         own?.release()
         own = null
+        reverb?.release()
+        reverb = null
         player?.release()
         player = null
     }
